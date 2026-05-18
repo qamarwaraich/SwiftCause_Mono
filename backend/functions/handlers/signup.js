@@ -1,3 +1,4 @@
+const { randomUUID } = require('crypto');
 const admin = require('firebase-admin');
 const cors = require('../middleware/cors');
 const { verifyRecaptcha } = require('../utils/recaptcha');
@@ -401,10 +402,7 @@ const completeSignupProfile = (req, res) => {
         return buildValidationResponse(res, fieldErrors);
       }
 
-      const { organizationId, currency } = req.body || {};
-      if (!organizationId || typeof organizationId !== 'string' || !organizationId.trim()) {
-        return res.status(422).send({ error: 'organizationId is required' });
-      }
+      const { currency } = req.body || {};
       if (!currency || typeof currency !== 'string' || !currency.trim()) {
         return res.status(422).send({ error: 'currency is required' });
       }
@@ -420,10 +418,12 @@ const completeSignupProfile = (req, res) => {
       }
 
       const db = admin.firestore();
-      const orgId = organizationId.trim();
+      const orgId = randomUUID();
       const signupTimestamp = new Date().toISOString();
 
-      await db.collection('users').doc(uid).set({
+      const batch = db.batch();
+
+      batch.set(db.collection('users').doc(uid), {
         username: normalized.contact_full_name,
         email: normalized.contact_work_email,
         role: 'admin',
@@ -434,45 +434,46 @@ const completeSignupProfile = (req, res) => {
         emailVerified: false,
       });
 
-      await db
-        .collection('organizations')
-        .doc(orgId)
-        .set({
-          name: normalized.legal_name,
-          type: normalized.entity_type,
-          currency: currency.trim(),
-          tags: [],
-          createdAt: signupTimestamp,
-          legal_name: normalized.legal_name,
-          charity_number: normalized.charity_number,
-          registered_nation: normalized.registered_nation,
-          registered_postcode: normalized.registered_postcode,
-          entity_type: normalized.entity_type,
-          contact_full_name: normalized.contact_full_name,
-          contact_role: normalized.contact_role,
-          contact_work_email: normalized.contact_work_email,
-          contact_phone: normalized.contact_phone,
-          authorised_signatory: normalized.authorised_signatory,
-          authorised_signatory_at: signupTimestamp,
-          // The charity name shown in the attestation label ("…on behalf of [name]").
-          // The person who ticked the box is already recorded in contact_full_name.
-          authorised_signatory_on_behalf_of: normalizeString(req.body.legal_name),
-          gift_aid_registered: normalized.gift_aid_registered,
-          hmrc_charity_reference: normalized.hmrc_charity_reference,
-          primary_setting: normalized.primary_setting,
-          estimated_monthly_volume_band: normalized.estimated_monthly_volume_band,
-          terms_accepted: normalized.terms_accepted,
-          terms_accepted_at: signupTimestamp,
-          terms_policy_version_hash: termsVersionHash,
-          privacy_accepted: normalized.privacy_accepted,
-          privacy_accepted_at: signupTimestamp,
-          privacy_policy_version_hash: privacyVersionHash,
-          marketing_consent: normalized.marketing_consent,
-          marketing_consent_at: normalized.marketing_consent ? signupTimestamp : null,
-          marketing_policy_version_hash: normalized.marketing_consent ? marketingVersionHash : null,
-        });
+      batch.set(db.collection('organizations').doc(orgId), {
+        name: normalized.legal_name,
+        type: normalized.entity_type,
+        currency: currency.trim(),
+        tags: [],
+        createdAt: signupTimestamp,
+        legal_name: normalized.legal_name,
+        charity_number: normalized.charity_number,
+        registered_nation: normalized.registered_nation,
+        registered_postcode: normalized.registered_postcode,
+        entity_type: normalized.entity_type,
+        contact_full_name: normalized.contact_full_name,
+        contact_role: normalized.contact_role,
+        contact_work_email: normalized.contact_work_email,
+        contact_phone: normalized.contact_phone,
+        authorised_signatory: normalized.authorised_signatory,
+        authorised_signatory_at: signupTimestamp,
+        // The charity name shown in the attestation label ("…on behalf of [name]").
+        // The person who ticked the box is already recorded in contact_full_name.
+        authorised_signatory_on_behalf_of: normalizeString(req.body.legal_name),
+        gift_aid_registered: normalized.gift_aid_registered,
+        hmrc_charity_reference: normalized.hmrc_charity_reference,
+        primary_setting: normalized.primary_setting,
+        estimated_monthly_volume_band: normalized.estimated_monthly_volume_band,
+        terms_accepted: normalized.terms_accepted,
+        terms_accepted_at: signupTimestamp,
+        terms_policy_version_hash: termsVersionHash,
+        privacy_accepted: normalized.privacy_accepted,
+        privacy_accepted_at: signupTimestamp,
+        privacy_policy_version_hash: privacyVersionHash,
+        marketing_consent: normalized.marketing_consent,
+        marketing_consent_at: normalized.marketing_consent ? signupTimestamp : null,
+        marketing_policy_version_hash: normalized.marketing_consent ? marketingVersionHash : null,
+      });
 
-      return res.status(200).send({ success: true, email: normalized.contact_work_email });
+      await batch.commit();
+
+      return res
+        .status(200)
+        .send({ success: true, email: normalized.contact_work_email, organizationId: orgId });
     } catch (error) {
       console.error('Error completing signup:', error);
       return res.status(500).send({ error: error.message || 'Signup completion failed' });

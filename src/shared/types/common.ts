@@ -134,7 +134,6 @@ export type PrimarySetting =
 export type EstimatedMonthlyVolumeBand = '0_500' | '500_2k' | '2k_10k' | '10k_plus';
 
 export interface SignupFormData {
-  organizationId: string;
   password: string;
   confirmPassword: string;
   currency: string;

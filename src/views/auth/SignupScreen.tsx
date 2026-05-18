@@ -185,7 +185,6 @@ export function SignupScreen({
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   const [formData, setFormData] = useState<SignupFormData>({
-    organizationId: crypto.randomUUID(),
     password: '',
     confirmPassword: '',
     currency: 'GBP',
