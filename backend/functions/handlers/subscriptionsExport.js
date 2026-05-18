@@ -189,8 +189,12 @@ const normalizeExportFilters = (rawFilters) => {
 };
 
 const subscriptionMatchesFilters = (subscription, filters) => {
-  const donorName = String(subscription?.metadata?.donorName || 'Anonymous').toLowerCase();
-  const donorEmail = String(subscription?.metadata?.donorEmail || '').toLowerCase();
+  const donorName = String(
+    subscription?.donorName || subscription?.metadata?.donorName || 'Anonymous',
+  ).toLowerCase();
+  const donorEmail = String(
+    subscription?.donorEmail || subscription?.metadata?.donorEmail || '',
+  ).toLowerCase();
   const stripeSubscriptionId = String(subscription?.stripeSubscriptionId || '').toLowerCase();
   const intervalLabel = getSubscriptionDisplayInterval(subscription).toLowerCase();
 
@@ -257,8 +261,9 @@ const exportSubscriptions = (req, res) => {
 
       const rows = filtered.map((subscription) => {
         const amountMinor = Number(subscription.amount) || 0;
-        const donorName = subscription?.metadata?.donorName || 'Anonymous';
-        const donorEmail = subscription?.metadata?.donorEmail || 'N/A';
+        const donorName =
+          subscription?.donorName || subscription?.metadata?.donorName || 'Anonymous';
+        const donorEmail = subscription?.donorEmail || subscription?.metadata?.donorEmail || 'N/A';
         const nextPayment = subscription.nextPaymentAt || subscription.currentPeriodEnd;
 
         return [

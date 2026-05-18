@@ -77,6 +77,7 @@ const { completeEmailVerification } = require('./handlers/verification');
 const { logAuthEvent } = require('./handlers/auth');
 const { createConnectionToken } = require('./handlers/terminal');
 const { updateOrganizationSettings } = require('./handlers/organizationSettings');
+const { backfillSubscriptionCanonicalFields } = require('./handlers/backfillSubscriptions');
 
 // Crypto for token hashing
 const crypto = require('crypto');
@@ -228,6 +229,9 @@ exports.adminQueueDeviceCommand = functions.https.onRequest(adminQueueDeviceComm
 exports.adminListDeviceCommands = functions.https.onRequest(adminListDeviceCommands);
 exports.adminListDeviceEvents = functions.https.onRequest(adminListDeviceEvents);
 exports.updateOrganizationSettings = functions.https.onRequest(updateOrganizationSettings);
+exports.backfillSubscriptionCanonicalFields = functions.https.onRequest(
+  backfillSubscriptionCanonicalFields,
+);
 
 // Export v2 functions
 exports.verifySignupRecaptcha = onRequest({ secrets: [recaptchaSecretKey] }, verifySignupRecaptcha);
