@@ -152,11 +152,67 @@ describe('signup validation', () => {
       contact_phone: expect.stringContaining('valid UK phone'),
     });
   });
+
+  it('rejects missing legal name', () => {
+    const { fieldErrors, normalized } = validateSignupPayload({
+      ...validPayload,
+      legal_name: '',
+    });
+
+    expect(normalized).toBeNull();
+    expect(fieldErrors).toMatchObject({
+      legal_name: expect.any(String),
+    });
+  });
+
+  it('rejects invalid UK postcode', () => {
+    const { fieldErrors, normalized } = validateSignupPayload({
+      ...validPayload,
+      registered_postcode: 'NOTAPOSTCODE',
+    });
+
+    expect(normalized).toBeNull();
+    expect(fieldErrors).toMatchObject({
+      registered_postcode: expect.any(String),
+    });
+  });
+
+  it('rejects authorised_signatory: false', () => {
+    const { fieldErrors, normalized } = validateSignupPayload({
+      ...validPayload,
+      authorised_signatory: false,
+    });
+
+    expect(normalized).toBeNull();
+    expect(fieldErrors).toMatchObject({
+      authorised_signatory: expect.any(String),
+    });
+  });
+
+  it('rejects non-boolean marketing_consent', () => {
+    const { fieldErrors, normalized } = validateSignupPayload({
+      ...validPayload,
+      marketing_consent: 'yes',
+    });
+
+    expect(normalized).toBeNull();
+    expect(fieldErrors).toMatchObject({
+      marketing_consent: expect.any(String),
+    });
+  });
 });
 
 describe('validateSignupProfile handler', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('returns 405 for non-POST requests', async () => {
+    const req = { method: 'GET', body: {}, headers: {} };
+
+    const res = await invokeHandler(validateSignupProfile, req);
+
+    expect(res.statusCode).toBe(405);
   });
 
   it('returns 422 with field errors for invalid payloads', async () => {
