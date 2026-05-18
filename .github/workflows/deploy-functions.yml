@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write # required for Workload Identity Federation
 
 jobs:
   deploy-dev:
@@ -23,12 +22,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Authenticate to Google Cloud (WIF)
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -43,7 +36,7 @@ jobs:
 
       - name: Deploy functions to swiftcause-app
         working-directory: backend
-        run: npx firebase-tools deploy --only functions --project swiftcause-app --non-interactive
+        run: npx firebase-tools deploy --only functions --project swiftcause-app --non-interactive --token ${{ secrets.FIREBASE_TOKEN }}
 
   deploy-prod:
     name: Deploy → swiftcause-prod (Production)
@@ -54,12 +47,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Authenticate to Google Cloud (WIF)
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
-          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -74,4 +61,4 @@ jobs:
 
       - name: Deploy functions to swiftcause-prod
         working-directory: backend
-        run: npx firebase-tools deploy --only functions --project swiftcause-prod --non-interactive
+        run: npx firebase-tools deploy --only functions --project swiftcause-prod --non-interactive --token ${{ secrets.FIREBASE_TOKEN }}
