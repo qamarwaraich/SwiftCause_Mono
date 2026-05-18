@@ -17,6 +17,18 @@ const {
   GIFT_AID_OPERATIONAL_STATUS,
 } = require('../shared/giftAidContract');
 
+// Explicit allowlists per webhook endpoint.
+// Claim is only acquired for owned event types; all others return 200 without claim.
+const PAYMENT_OWNED_EVENT_TYPES = new Set(['payment_intent.succeeded']);
+
+const SUBSCRIPTION_OWNED_EVENT_TYPES = new Set([
+  'invoice.paid',
+  'invoice.payment_failed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+]);
+
 const DEFAULT_GIFT_AID_DECLARATION_TEXT =
   'I want to Gift Aid my donation and any donations I make in the future or have made in the past four years to this charity. I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year it is my responsibility to pay any difference.';
 
@@ -405,6 +417,14 @@ const handlePaymentCompletedStripeWebhook = async (req, res) => {
   } catch (err) {
     console.error('Webhook Error:', err.message);
     return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  // Routing gate: only claim events this endpoint owns
+  if (!PAYMENT_OWNED_EVENT_TYPES.has(event.type)) {
+    console.log(
+      `[Payment Webhook] Non-owned event type "${event.type}" — returning 200 without claim`,
+    );
+    return res.status(200).send('OK');
   }
 
   // Atomic idempotency claim
@@ -850,10 +870,6 @@ const handlePaymentCompletedStripeWebhook = async (req, res) => {
       await markEventProcessed(event.id, {
         paymentIntentId: paymentIntent.id,
       });
-    } else {
-      await markEventProcessed(event.id, {
-        message: 'Unhandled in payment endpoint',
-      });
     }
 
     res.status(200).send('OK');
@@ -883,6 +899,14 @@ const handleSubscriptionWebhook = async (req, res) => {
   } catch (err) {
     console.error('Webhook Error:', err.message);
     return res.status(400).send(`Webhook Error: ${err.message}`);
+  }
+
+  // Routing gate: only claim events this endpoint owns
+  if (!SUBSCRIPTION_OWNED_EVENT_TYPES.has(event.type)) {
+    console.log(
+      `[Subscription Webhook] Non-owned event type "${event.type}" — returning 200 without claim`,
+    );
+    return res.status(200).send('OK');
   }
 
   // Atomic idempotency claim
@@ -917,7 +941,11 @@ const handleSubscriptionWebhook = async (req, res) => {
         break;
 
       default:
-        console.log(`Unhandled event type: ${event.type}`);
+        // Should not be reachable — SUBSCRIPTION_OWNED_EVENT_TYPES gate prevents this.
+        // If it fires, a type was added to the allowlist without a handler.
+        console.warn(`[Subscription Webhook] Owned event type has no handler: ${event.type}`);
+        await markEventFailed(event.id, `no_handler_for_owned_type:${event.type}`);
+        return res.status(500).send('Webhook processing failed');
     }
 
     // Mark event as processed
