@@ -2,6 +2,10 @@ const admin = require('firebase-admin');
 const cors = require('../middleware/cors');
 const { verifyRecaptcha } = require('../utils/recaptcha');
 
+// NOTE: The validation regexes and normalisation functions below are intentionally
+// duplicated in src/views/auth/SignupScreen.tsx for client-side feedback. The server
+// is the authoritative source — any change here must be mirrored there.
+
 const REGISTERED_NATIONS = new Set(['england_wales', 'scotland', 'northern_ireland']);
 const ENTITY_TYPES = new Set(['registered_charity', 'cio', 'cic', 'other']);
 const CONTACT_ROLES = new Set(['trustee', 'ceo', 'treasurer', 'fundraising', 'ops', 'other']);
@@ -89,7 +93,7 @@ const validateCharityNumberByNation = (charityNumber, registeredNation) => {
   return false;
 };
 
-const normalizeOptionalHmrcReference = (value) => {
+const normalizeHmrcReference = (value) => {
   const normalized = normalizeString(value).toUpperCase();
   return normalized || null;
 };
@@ -166,7 +170,7 @@ const validateSignupPayload = (body = {}) => {
     fieldErrors.gift_aid_registered = 'Gift Aid registered must be yes, no, or dont_know';
   }
 
-  const hmrcCharityReference = normalizeOptionalHmrcReference(body.hmrc_charity_reference);
+  const hmrcCharityReference = normalizeHmrcReference(body.hmrc_charity_reference);
   if (giftAidRegistered === 'yes') {
     if (!hmrcCharityReference) {
       fieldErrors.hmrc_charity_reference =
@@ -336,9 +340,150 @@ const validateSignupProfile = (req, res) => {
   });
 };
 
+const ADMIN_PERMISSIONS = [
+  'view_dashboard',
+  'view_campaigns',
+  'export_campaigns',
+  'create_campaign',
+  'edit_campaign',
+  'delete_campaign',
+  'view_kiosks',
+  'export_kiosks',
+  'create_kiosk',
+  'edit_kiosk',
+  'delete_kiosk',
+  'assign_campaigns',
+  'view_donations',
+  'export_subscriptions',
+  'export_donations',
+  'export_giftaid',
+  'download_giftaid_exports',
+  'view_users',
+  'create_user',
+  'edit_user',
+  'delete_user',
+  'change_org_identity',
+  'change_org_branding',
+  'manage_permissions',
+];
+
+/**
+ * Validate, normalise, and persist signup data server-side.
+ * Requires a Firebase ID token in the Authorization header so the caller is
+ * bound to the newly-created Auth user and cannot write arbitrary org records.
+ * @param {object} req - Express request object
+ * @param {object} res - Express response object
+ * @return {Promise<void>}
+ */
+const completeSignupProfile = (req, res) => {
+  cors(req, res, async () => {
+    try {
+      if (req.method !== 'POST') {
+        return res.status(405).send({ error: 'Method not allowed' });
+      }
+
+      const authHeader = req.headers.authorization || '';
+      if (!authHeader.startsWith('Bearer ')) {
+        return res.status(401).send({ error: 'Authorization token required' });
+      }
+      const idToken = authHeader.slice(7);
+
+      let uid;
+      try {
+        const decoded = await admin.auth().verifyIdToken(idToken);
+        uid = decoded.uid;
+      } catch {
+        return res.status(401).send({ error: 'Invalid or expired authorization token' });
+      }
+
+      const { fieldErrors, normalized } = validateSignupPayload(req.body || {});
+      if (fieldErrors) {
+        return buildValidationResponse(res, fieldErrors);
+      }
+
+      const { organizationId, currency } = req.body || {};
+      if (!organizationId || typeof organizationId !== 'string' || !organizationId.trim()) {
+        return res.status(422).send({ error: 'organizationId is required' });
+      }
+      if (!currency || typeof currency !== 'string' || !currency.trim()) {
+        return res.status(422).send({ error: 'currency is required' });
+      }
+
+      const termsVersionHash = process.env.TERMS_VERSION_HASH;
+      const privacyVersionHash = process.env.PRIVACY_VERSION_HASH;
+      const marketingVersionHash = process.env.MARKETING_VERSION_HASH;
+      if (!termsVersionHash || !privacyVersionHash || !marketingVersionHash) {
+        console.error('Policy version environment variables are not configured');
+        return res
+          .status(500)
+          .send({ error: 'Server configuration error. Please contact support.' });
+      }
+
+      const db = admin.firestore();
+      const orgId = organizationId.trim();
+      const signupTimestamp = new Date().toISOString();
+
+      await db.collection('users').doc(uid).set({
+        username: normalized.contact_full_name,
+        email: normalized.contact_work_email,
+        role: 'admin',
+        permissions: ADMIN_PERMISSIONS,
+        isActive: true,
+        createdAt: signupTimestamp,
+        organizationId: orgId,
+        emailVerified: false,
+      });
+
+      await db
+        .collection('organizations')
+        .doc(orgId)
+        .set({
+          name: normalized.legal_name,
+          type: normalized.entity_type,
+          currency: currency.trim(),
+          tags: [],
+          createdAt: signupTimestamp,
+          legal_name: normalized.legal_name,
+          charity_number: normalized.charity_number,
+          registered_nation: normalized.registered_nation,
+          registered_postcode: normalized.registered_postcode,
+          entity_type: normalized.entity_type,
+          contact_full_name: normalized.contact_full_name,
+          contact_role: normalized.contact_role,
+          contact_work_email: normalized.contact_work_email,
+          contact_phone: normalized.contact_phone,
+          authorised_signatory: normalized.authorised_signatory,
+          authorised_signatory_at: signupTimestamp,
+          // The charity name shown in the attestation label ("…on behalf of [name]").
+          // The person who ticked the box is already recorded in contact_full_name.
+          authorised_signatory_on_behalf_of: normalizeString(req.body.legal_name),
+          gift_aid_registered: normalized.gift_aid_registered,
+          hmrc_charity_reference: normalized.hmrc_charity_reference,
+          primary_setting: normalized.primary_setting,
+          estimated_monthly_volume_band: normalized.estimated_monthly_volume_band,
+          terms_accepted: normalized.terms_accepted,
+          terms_accepted_at: signupTimestamp,
+          terms_policy_version_hash: termsVersionHash,
+          privacy_accepted: normalized.privacy_accepted,
+          privacy_accepted_at: signupTimestamp,
+          privacy_policy_version_hash: privacyVersionHash,
+          marketing_consent: normalized.marketing_consent,
+          marketing_consent_at: normalized.marketing_consent ? signupTimestamp : null,
+          marketing_policy_version_hash: normalized.marketing_consent ? marketingVersionHash : null,
+        });
+
+      return res.status(200).send({ success: true, email: normalized.contact_work_email });
+    } catch (error) {
+      console.error('Error completing signup:', error);
+      return res.status(500).send({ error: error.message || 'Signup completion failed' });
+    }
+  });
+};
+
 module.exports = {
   verifySignupRecaptcha,
   validateSignupProfile,
+  completeSignupProfile,
   validateSignupPayload,
   normalizeUkPostcode,
   normalizeUkPhoneToE164,

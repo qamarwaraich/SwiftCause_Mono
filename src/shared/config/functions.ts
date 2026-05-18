@@ -14,6 +14,7 @@ export const getFunctionUrl = (functionName: string): string => {
 export const FUNCTION_URLS = {
   verifySignupRecaptcha: getFunctionUrl('verifySignupRecaptcha'),
   validateSignupProfile: getFunctionUrl('validateSignupProfile'),
+  completeSignupProfile: getFunctionUrl('completeSignupProfile'),
   createKioskPaymentIntent: getFunctionUrl('createKioskPaymentIntent'),
   createExpressDashboardLink: getFunctionUrl('createExpressDashboardLink'),
   createOnboardingLink: getFunctionUrl('createOnboardingLink'),
