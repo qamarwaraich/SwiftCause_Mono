@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../shared/ui/select';
-import { checkEmailExists, checkOrganizationIdExists } from '../../shared/api/firestoreService';
+import { checkEmailExists } from '../../shared/api/firestoreService';
 import { useSignupDraft } from '../../shared/lib/hooks/useSignupDraft';
 import type {
   ContactRole,
@@ -151,15 +151,6 @@ const getCharityNumberHint = (registeredNation: SignupFormData['registered_natio
   return 'Format: 6-7 digits, optional subsidiary suffix (e.g. 123456-1)';
 };
 
-const generateOrganizationId = (legalName: string): string => {
-  return legalName
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
-};
-
 const isPasswordValid = (password: string): boolean => {
   return (
     password.length >= 8 &&
@@ -189,14 +180,12 @@ export function SignupScreen({
   const [errors, setErrors] = useState<SignupFormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCheckingEmail, setIsCheckingEmail] = useState(false);
-  const [isCheckingOrganization, setIsCheckingOrganization] = useState(false);
   const [isValidating, setIsValidating] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   const [formData, setFormData] = useState<SignupFormData>({
-    email: '',
-    organizationId: '',
+    organizationId: crypto.randomUUID(),
     password: '',
     confirmPassword: '',
     currency: 'GBP',
@@ -259,22 +248,7 @@ export function SignupScreen({
     field: keyof SignupFormData,
     value: SignupFormData[keyof SignupFormData],
   ) => {
-    setFormData((prev) => {
-      const next = {
-        ...prev,
-        [field]: value,
-      };
-
-      if (field === 'contact_work_email' && typeof value === 'string') {
-        next.email = value;
-      }
-
-      if (field === 'legal_name' && typeof value === 'string') {
-        next.organizationId = generateOrganizationId(value);
-      }
-
-      return next;
-    });
+    setFormData((prev) => ({ ...prev, [field]: value }));
 
     if (errors[field]) {
       setErrors((prev) => ({
@@ -307,29 +281,8 @@ export function SignupScreen({
     }
   };
 
-  const handleLegalNameBlur = async () => {
-    const legalName = formData.legal_name.trim();
-    if (!legalName) {
-      return;
-    }
-
-    setIsCheckingOrganization(true);
-    try {
-      const organizationId = generateOrganizationId(legalName);
-      const exists = await checkOrganizationIdExists(organizationId);
-      if (exists) {
-        setErrors((prev) => ({
-          ...prev,
-          legal_name:
-            'An organization with this legal name already exists. Please use the registered legal entity name.',
-        }));
-      }
-    } catch (error) {
-      console.error('Error checking organization name:', error);
-    } finally {
-      setIsCheckingOrganization(false);
-    }
-  };
+  // Duplicate legal-name detection is handled server-side (separate ticket).
+  const handleLegalNameBlur = () => {};
 
   const validateStep = async (step: SignupStep): Promise<boolean> => {
     const nextErrors: SignupFormErrors = {};
@@ -391,23 +344,6 @@ export function SignupScreen({
         nextErrors.contact_phone = 'Primary contact phone is required';
       } else if (!normalizeUkPhoneToE164(formData.contact_phone)) {
         nextErrors.contact_phone = 'Please enter a valid UK phone number';
-      }
-
-      if (formData.legal_name.trim()) {
-        const organizationId = generateOrganizationId(formData.legal_name);
-        if (!organizationId) {
-          nextErrors.legal_name = 'Please enter a valid legal name';
-        } else {
-          try {
-            const exists = await checkOrganizationIdExists(organizationId);
-            if (exists) {
-              nextErrors.legal_name =
-                'An organization with this legal name already exists. Please use the registered legal entity name.';
-            }
-          } catch (error) {
-            console.error('Error checking organization name:', error);
-          }
-        }
       }
     }
 
@@ -500,13 +436,11 @@ export function SignupScreen({
       const normalizedHmrcRef = formData.hmrc_charity_reference.trim().toUpperCase();
       const signupPayload: SignupFormData = {
         ...formData,
-        email: formData.contact_work_email.trim().toLowerCase(),
         contact_work_email: formData.contact_work_email.trim().toLowerCase(),
         charity_number: formData.charity_number.trim().toUpperCase(),
         registered_postcode: normalizedPostcode,
         contact_phone: formData.contact_phone.trim(),
         hmrc_charity_reference: formData.gift_aid_registered === 'yes' ? normalizedHmrcRef : '',
-        organizationId: generateOrganizationId(formData.legal_name),
         recaptchaToken: recaptchaToken || undefined,
       };
 
@@ -528,7 +462,7 @@ export function SignupScreen({
   return (
     <div className="min-h-screen bg-[#F3F1EA] font-lexend">
       <main className="min-h-screen lg:grid lg:grid-cols-[0.78fr_1fr]">
-        <div className="relative hidden overflow-hidden bg-gradient-to-b from-[#0f5132] to-[#064e3b] px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="relative hidden overflow-hidden bg-linear-to-b from-[#0f5132] to-[#064e3b] px-10 py-12 text-white lg:flex lg:flex-col lg:justify-between">
           <button
             onClick={() => {
               clearDraft();
@@ -638,7 +572,6 @@ export function SignupScreen({
                         }
                         onBlur={handleLegalNameBlur}
                         placeholder="Enter registered legal name"
-                        disabled={isCheckingOrganization}
                         className={`h-11 ${errors.legal_name ? 'border-red-500' : ''}`}
                       />
                       {errors.legal_name && (
@@ -842,7 +775,7 @@ export function SignupScreen({
                   <div className="pt-2">
                     <button
                       type="submit"
-                      disabled={isValidating || isCheckingEmail || isCheckingOrganization}
+                      disabled={isValidating || isCheckingEmail}
                       className="inline-flex h-11 items-center justify-center rounded-lg bg-[#064e3b] px-6 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isValidating ? 'Validating...' : 'Continue'}

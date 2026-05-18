@@ -12,40 +12,12 @@ import {
   Permission,
 } from '@/shared/types';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { setDoc } from 'firebase/firestore';
 import { getFirestore } from 'firebase/firestore';
 import { isUsingFirebaseEmulators } from '@/shared/config/firebaseEmulators';
 import { FUNCTION_URLS } from '@/shared/config/functions';
 
 const auth = getAuth();
 const firestore = getFirestore();
-const TERMS_POLICY_VERSION_HASH =
-  process.env.NEXT_PUBLIC_TERMS_VERSION_HASH?.trim() || 'terms-2026-05';
-const PRIVACY_POLICY_VERSION_HASH =
-  process.env.NEXT_PUBLIC_PRIVACY_VERSION_HASH?.trim() || 'privacy-2026-05';
-const MARKETING_POLICY_VERSION_HASH =
-  process.env.NEXT_PUBLIC_MARKETING_VERSION_HASH?.trim() || 'marketing-2026-05';
-
-type NormalizedSignupProfile = Pick<
-  SignupFormData,
-  | 'legal_name'
-  | 'charity_number'
-  | 'registered_nation'
-  | 'registered_postcode'
-  | 'entity_type'
-  | 'contact_full_name'
-  | 'contact_role'
-  | 'contact_work_email'
-  | 'contact_phone'
-  | 'authorised_signatory'
-  | 'gift_aid_registered'
-  | 'hmrc_charity_reference'
-  | 'primary_setting'
-  | 'estimated_monthly_volume_band'
-  | 'terms_accepted'
-  | 'privacy_accepted'
-  | 'marketing_consent'
->;
 
 const createVerificationToken = (): string => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -340,176 +312,100 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const handleSignup = async (signupData: SignupFormData): Promise<string> => {
     try {
-      // Verify reCAPTCHA with backend first
+      // 1. reCAPTCHA verification
       if (signupData.recaptchaToken) {
         const verifyResponse = await fetch(FUNCTION_URLS.verifySignupRecaptcha, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             recaptchaToken: signupData.recaptchaToken,
-            email: signupData.contact_work_email || signupData.email,
+            email: signupData.contact_work_email,
           }),
         });
-
         if (!verifyResponse.ok) {
           const errorData = await verifyResponse.json().catch(() => ({}));
           throw new Error(errorData.error || 'reCAPTCHA verification failed');
         }
       }
 
+      // 2. Pre-flight server validation — surfaces field errors and returns the
+      //    normalized email needed to create the Firebase Auth user.
       const validationResponse = await fetch(FUNCTION_URLS.validateSignupProfile, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          legal_name: signupData.legal_name,
-          charity_number: signupData.charity_number,
-          registered_nation: signupData.registered_nation,
-          registered_postcode: signupData.registered_postcode,
-          entity_type: signupData.entity_type,
-          contact_full_name: signupData.contact_full_name,
-          contact_role: signupData.contact_role,
-          contact_work_email: signupData.contact_work_email,
-          contact_phone: signupData.contact_phone,
-          authorised_signatory: signupData.authorised_signatory,
-          gift_aid_registered: signupData.gift_aid_registered,
-          hmrc_charity_reference: signupData.hmrc_charity_reference,
-          primary_setting: signupData.primary_setting,
-          estimated_monthly_volume_band: signupData.estimated_monthly_volume_band,
-          terms_accepted: signupData.terms_accepted,
-          privacy_accepted: signupData.privacy_accepted,
-          marketing_consent: signupData.marketing_consent,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(signupData),
       });
-
       const validationPayload = await validationResponse.json().catch(() => ({}));
       if (!validationResponse.ok) {
         if (
           validationResponse.status === 422 &&
-          validationPayload &&
           typeof validationPayload.fieldErrors === 'object'
         ) {
           const firstFieldError = Object.values(validationPayload.fieldErrors).find(
-            (value) => typeof value === 'string',
+            (v) => typeof v === 'string',
           );
           if (typeof firstFieldError === 'string' && firstFieldError.trim()) {
             throw new Error(firstFieldError);
           }
         }
-
         throw new Error(
           validationPayload.error ||
             validationPayload.message ||
             'Signup data validation failed. Please check your entries and try again.',
         );
       }
-
-      const normalizedSignupData = validationPayload.data as NormalizedSignupProfile;
-      if (!normalizedSignupData || !normalizedSignupData.contact_work_email) {
+      const normalizedEmail: string = validationPayload.data?.contact_work_email;
+      if (!normalizedEmail) {
         throw new Error('Signup validation returned an unexpected response.');
       }
 
+      // 3. Create Firebase Auth user
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        normalizedSignupData.contact_work_email,
+        normalizedEmail,
         signupData.password,
       );
-      const userId = userCredential.user.uid;
-      const signupTimestamp = new Date().toISOString();
 
-      const userData = {
-        username: normalizedSignupData.contact_full_name,
-        email: normalizedSignupData.contact_work_email,
-        role: 'admin' as UserRole,
-        permissions: [
-          'view_dashboard',
-          'view_campaigns',
-          'export_campaigns',
-          'create_campaign',
-          'edit_campaign',
-          'delete_campaign',
-          'view_kiosks',
-          'export_kiosks',
-          'create_kiosk',
-          'edit_kiosk',
-          'delete_kiosk',
-          'assign_campaigns',
-          'view_donations',
-          'export_subscriptions',
-          'export_donations',
-          'export_giftaid',
-          'download_giftaid_exports',
-          'view_users',
-          'create_user',
-          'edit_user',
-          'delete_user',
-          'change_org_identity',
-          'change_org_branding',
-          'manage_permissions',
-        ] as Permission[],
-        isActive: true,
-        createdAt: signupTimestamp,
-        organizationId: signupData.organizationId,
-        emailVerified: false,
-      };
+      // 4. Server writes Firestore records, bound to the new user's ID token so
+      //    it can't be called with an arbitrary payload.
+      let idToken: string;
+      try {
+        idToken = await userCredential.user.getIdToken();
+      } catch {
+        await userCredential.user.delete().catch(() => {});
+        throw new Error('Failed to obtain auth token after account creation.');
+      }
 
-      await setDoc(doc(firestore, 'users', userId), userData);
-
-      await setDoc(doc(firestore, 'organizations', signupData.organizationId), {
-        name: normalizedSignupData.legal_name,
-        organizationName: normalizedSignupData.legal_name,
-        type: normalizedSignupData.entity_type,
-        currency: signupData.currency,
-        tags: [],
-        createdAt: signupTimestamp,
-        legal_name: normalizedSignupData.legal_name,
-        charity_number: normalizedSignupData.charity_number,
-        registered_nation: normalizedSignupData.registered_nation,
-        registered_postcode: normalizedSignupData.registered_postcode,
-        entity_type: normalizedSignupData.entity_type,
-        contact_full_name: normalizedSignupData.contact_full_name,
-        contact_role: normalizedSignupData.contact_role,
-        contact_work_email: normalizedSignupData.contact_work_email,
-        contact_phone: normalizedSignupData.contact_phone,
-        authorised_signatory: normalizedSignupData.authorised_signatory,
-        authorised_signatory_at: signupTimestamp,
-        authorised_signatory_legal_name: normalizedSignupData.legal_name,
-        gift_aid_registered: normalizedSignupData.gift_aid_registered,
-        hmrc_charity_reference: normalizedSignupData.hmrc_charity_reference,
-        primary_setting: normalizedSignupData.primary_setting,
-        estimated_monthly_volume_band: normalizedSignupData.estimated_monthly_volume_band,
-        terms_accepted: normalizedSignupData.terms_accepted,
-        terms_accepted_at: signupTimestamp,
-        terms_policy_version_hash: TERMS_POLICY_VERSION_HASH,
-        privacy_accepted: normalizedSignupData.privacy_accepted,
-        privacy_accepted_at: signupTimestamp,
-        privacy_policy_version_hash: PRIVACY_POLICY_VERSION_HASH,
-        marketing_consent: normalizedSignupData.marketing_consent,
-        marketing_consent_at: normalizedSignupData.marketing_consent ? signupTimestamp : null,
-        marketing_policy_version_hash: normalizedSignupData.marketing_consent
-          ? MARKETING_POLICY_VERSION_HASH
-          : null,
+      const completeResponse = await fetch(FUNCTION_URLS.completeSignupProfile, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(signupData),
       });
+      if (!completeResponse.ok) {
+        // Clean up the orphaned Auth user before surfacing the error
+        await userCredential.user
+          .delete()
+          .catch((e) => console.error('Failed to clean up orphaned auth user:', e));
+        const errData = await completeResponse.json().catch(() => ({}));
+        throw new Error(
+          errData.error || errData.message || 'Failed to complete signup. Please try again.',
+        );
+      }
 
-      // Send verification email
-      await sendVerificationEmailWithFallback(userCredential.user, userId);
+      // 5. Send email verification
+      await sendVerificationEmailWithFallback(userCredential.user, userCredential.user.uid);
 
-      // DON'T sign out - keep user authenticated so they can resend verification
-      // But DON'T establish a session in our app (don't call handleLogin)
-
-      // Return email for redirect
-      return normalizedSignupData.contact_work_email;
+      return normalizedEmail;
     } catch (error) {
       if (error instanceof Error) {
         console.error('Signup error:', error);
         throw error;
-      } else {
-        console.error('Unknown signup error:', error);
-        throw new Error('Signup failed due to an unknown error.');
       }
+      console.error('Unknown signup error:', error);
+      throw new Error('Signup failed due to an unknown error.');
     }
   };
 
