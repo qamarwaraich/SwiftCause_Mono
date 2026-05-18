@@ -54,7 +54,11 @@ const {
 } = require('./handlers/subscriptionManagement');
 const { createStripeAccountForNewOrg, sendWelcomeEmailForNewOrg } = require('./handlers/triggers');
 const { cleanupExpiredTokens, deleteOldTokens } = require('./utils/tokenManager');
-const { verifySignupRecaptcha } = require('./handlers/signup');
+const {
+  verifySignupRecaptcha,
+  validateSignupProfile,
+  completeSignupProfile,
+} = require('./handlers/signup');
 const { kioskLogin } = require('./handlers/kiosk');
 const {
   kioskDeviceRegister,
@@ -225,8 +229,10 @@ exports.adminListDeviceCommands = functions.https.onRequest(adminListDeviceComma
 exports.adminListDeviceEvents = functions.https.onRequest(adminListDeviceEvents);
 exports.updateOrganizationSettings = functions.https.onRequest(updateOrganizationSettings);
 
-// Export v2 function with secret
+// Export v2 functions
 exports.verifySignupRecaptcha = onRequest({ secrets: [recaptchaSecretKey] }, verifySignupRecaptcha);
+exports.validateSignupProfile = onRequest(validateSignupProfile);
+exports.completeSignupProfile = onRequest(completeSignupProfile);
 
 // Magic Link Token Validation
 // Validates a magic link token and returns donation details if valid
