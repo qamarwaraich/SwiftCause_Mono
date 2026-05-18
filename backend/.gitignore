@@ -73,3 +73,6 @@ serviceAccountKey.json
 backend/serviceAccountKey.json
 
 .tmp-config/
+
+# Firebase emulator persisted state (local only)
+emulator-data/

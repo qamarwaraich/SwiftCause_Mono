@@ -15,6 +15,7 @@ import {
   FIREBASE_EMULATOR_CONFIG,
   FIREBASE_REGION,
   isUsingFirebaseEmulators,
+  isFunctionsOnlyEmulatorMode,
 } from '../config/firebaseEmulators';
 
 const firebaseConfig = {
@@ -35,7 +36,10 @@ const functions = getFunctions(app, FIREBASE_REGION); // Initialize functions
 const emulatorFlag = '__SWIFTCAUSE_FIREBASE_EMULATORS_CONNECTED__';
 
 const connectFirebaseEmulators = () => {
-  if (!isUsingFirebaseEmulators()) {
+  const fullEmulator = isUsingFirebaseEmulators();
+  const functionsOnly = isFunctionsOnlyEmulatorMode();
+
+  if (!fullEmulator && !functionsOnly) {
     return;
   }
 
@@ -44,6 +48,17 @@ const connectFirebaseEmulators = () => {
   };
 
   if (globalState[emulatorFlag]) {
+    return;
+  }
+
+  if (functionsOnly) {
+    // Auth and Firestore go to production; only functions run locally.
+    connectFunctionsEmulator(
+      functions,
+      FIREBASE_EMULATOR_CONFIG.host,
+      FIREBASE_EMULATOR_CONFIG.functionsPort,
+    );
+    globalState[emulatorFlag] = true;
     return;
   }
 
