@@ -40,13 +40,12 @@ It does not cover post-signup admin approval workflows, Stripe onboarding comple
 1. User opens `/signup` and fills the multi-step signup form.
 2. Client performs step-level validation and async checks:
    - email availability
-   - organization ID/name availability
 3. On submit, client includes `recaptchaToken` and calls auth provider signup.
 4. Backend `verifySignupRecaptcha` validates reCAPTCHA token (and rejects already-registered emails).
-5. Backend `validateSignupProfile` validates and normalizes compliance fields.
-6. Frontend creates Firebase Auth user with `contact_work_email` and password.
-7. Frontend writes Firestore user document under `users/{uid}`.
-8. Frontend writes Firestore organization document under `organizations/{organizationId}`.
+5. Backend `validateSignupProfile` validates and normalizes compliance fields; returns normalized email.
+6. Frontend creates Firebase Auth user with the normalized `contact_work_email` and password.
+7. Frontend obtains a Firebase ID token and calls backend `completeSignupProfile` (Bearer token in Authorization header).
+8. `completeSignupProfile` re-validates the payload, generates a server-side UUID for `organizationId`, and atomically writes the user and organization documents via a Firestore batch commit.
 9. Verification email flow is initiated and user is redirected to verification pending UI.
 
 ## Required Signup Data
@@ -111,6 +110,8 @@ Stored core fields include:
 
 ### Organization document (`organizations/{organizationId}`)
 
+`organizationId` is a UUID generated server-side by `completeSignupProfile`. The client never supplies this value.
+
 Stored fields include normalized compliance/profile data:
 
 - identity/contact fields listed above
@@ -118,7 +119,9 @@ Stored fields include normalized compliance/profile data:
 - `primary_setting`, `estimated_monthly_volume_band`
 - consent booleans and timestamps
 - policy version hashes for terms/privacy/marketing
-- signatory boolean + timestamp + legal-name snapshot
+- signatory boolean + timestamp + legal-name snapshot (`authorised_signatory_on_behalf_of`)
+
+Both the user and organization documents are written atomically in a single Firestore batch. If the commit fails, neither document is created.
 
 ## Error Handling
 
@@ -129,10 +132,21 @@ Stored fields include normalized compliance/profile data:
 
 ## Deployment Notes
 
-This flow depends on both functions being deployed:
+This flow depends on all three functions being deployed:
 
 - `verifySignupRecaptcha`
 - `validateSignupProfile`
+- `completeSignupProfile`
+
+`completeSignupProfile` requires three environment variables to be set before deploying. These are read from `backend/functions/.env` by the Firebase CLI at deploy time:
+
+```
+TERMS_VERSION_HASH=<value>
+PRIVACY_VERSION_HASH=<value>
+MARKETING_VERSION_HASH=<value>
+```
+
+If any of these are missing at runtime, `completeSignupProfile` returns HTTP 500 and refuses to write consent records. Update the `.env` values and redeploy whenever legal updates the policy documents.
 
 Function URL mappings are defined in:
 
@@ -147,6 +161,11 @@ Signup backend tests currently cover:
 - HMRC conditional requirement
 - UK phone validation
 - `422` response with field errors
+- missing `legal_name` rejection
+- invalid UK postcode rejection
+- `authorised_signatory: false` rejection
+- non-boolean `marketing_consent` rejection
+- `405` response for non-POST requests on the `validateSignupProfile` handler
 - reCAPTCHA handler success/failure paths
 
 See:
