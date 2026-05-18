@@ -63,26 +63,28 @@ These values are client-side configuration. Do not commit server secrets, Fireba
 
 ### 3. Run the Firebase emulator
 
-From `backend`:
+Two modes are available. All commands run from the repository root.
+
+**Mode 1 — Full emulator (isolated, recommended for feature dev):**
 
 ```bash
-firebase emulators:start
+npm run emulator        # terminal 1
+npm run emulator:seed   # terminal 2, first time only
+npm run dev             # terminal 2 (after seed)
 ```
 
-If you only want the Functions emulator:
+Login with `admin@test.local` / `password123`. State persists across restarts via `emulator-data/`.
+
+**Mode 2 — Functions-only (local functions, real Firebase Auth + Firestore):**
 
 ```bash
-cd backend/functions
-npm run serve
+npm run emulator:functions   # terminal 1
+npm run dev:functions-only   # terminal 2
 ```
 
-### 4. Run the frontend
+Requires a service account key — see [EMULATOR_GUIDE.md](./EMULATOR_GUIDE.md).
 
-From the repository root:
-
-```bash
-npm run dev
-```
+For full details on both modes, Stripe setup, and first-time configuration see [EMULATOR_GUIDE.md](./EMULATOR_GUIDE.md).
 
 The app will be available at `http://localhost:3000`.
 
