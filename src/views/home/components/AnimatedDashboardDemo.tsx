@@ -280,7 +280,7 @@ export function AnimatedDashboardDemo() {
                   Donations
                 </div>
                 <div className="px-1.5 md:px-2 py-1 md:py-1.5 text-white/60 text-[8px] md:text-[10px] font-medium">
-                  Kiosks
+                  Devices
                 </div>
                 <div className="px-1.5 md:px-2 py-1 md:py-1.5 text-white/60 text-[8px] md:text-[10px] font-medium">
                   Users
@@ -554,7 +554,7 @@ export function AnimatedDashboardDemo() {
                         transform="rotate(-90 50 50)"
                         className="transition-all duration-1000"
                       />
-                      {/* Kiosk - 30% */}
+                      {/* In-Person - 30% */}
                       <circle
                         cx="50"
                         cy="50"
@@ -593,7 +593,7 @@ export function AnimatedDashboardDemo() {
                     <div className="flex items-center justify-between text-[6px] md:text-[7px]">
                       <div className="flex items-center gap-1">
                         <div className="w-1.5 h-1.5 md:w-2 md:h-2 bg-blue-500 rounded-full"></div>
-                        <span className="text-slate-600">Kiosk</span>
+                        <span className="text-slate-600">In-Person</span>
                       </div>
                       <span className="font-bold text-slate-700">30%</span>
                     </div>
