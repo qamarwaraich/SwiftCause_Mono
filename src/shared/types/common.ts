@@ -110,6 +110,9 @@ export interface OrgApplicant extends Organization {
   hmrc_charity_reference?: string | null;
   primary_setting?: PrimarySetting;
   estimated_monthly_volume_band?: EstimatedMonthlyVolumeBand;
+  rejection_reason?: string;
+  rejected_at?: string;
+  rejected_by?: string;
 }
 
 export interface AdminSession {

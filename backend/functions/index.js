@@ -77,6 +77,11 @@ const { completeEmailVerification } = require('./handlers/verification');
 const { logAuthEvent } = require('./handlers/auth');
 const { createConnectionToken } = require('./handlers/terminal');
 const { updateOrganizationSettings } = require('./handlers/organizationSettings');
+const {
+  approveOrganisation,
+  rejectOrganisation,
+  requestOrganisationInfo,
+} = require('./handlers/orgApprovals');
 
 // Crypto for token hashing
 const crypto = require('crypto');
@@ -228,6 +233,18 @@ exports.adminQueueDeviceCommand = functions.https.onRequest(adminQueueDeviceComm
 exports.adminListDeviceCommands = functions.https.onRequest(adminListDeviceCommands);
 exports.adminListDeviceEvents = functions.https.onRequest(adminListDeviceEvents);
 exports.updateOrganizationSettings = functions.https.onRequest(updateOrganizationSettings);
+exports.approveOrganisation = onRequest(
+  { secrets: [sendgridApiKey, sendgridFromEmail, sendgridFromName] },
+  approveOrganisation,
+);
+exports.rejectOrganisation = onRequest(
+  { secrets: [sendgridApiKey, sendgridFromEmail, sendgridFromName] },
+  rejectOrganisation,
+);
+exports.requestOrganisationInfo = onRequest(
+  { secrets: [sendgridApiKey, sendgridFromEmail, sendgridFromName] },
+  requestOrganisationInfo,
+);
 
 // Export v2 functions
 exports.verifySignupRecaptcha = onRequest({ secrets: [recaptchaSecretKey] }, verifySignupRecaptcha);

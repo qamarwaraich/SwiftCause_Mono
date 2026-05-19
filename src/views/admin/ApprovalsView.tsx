@@ -9,14 +9,11 @@ import {
   ClipboardCheck,
   Loader2,
   AlertCircle,
-  User,
-  Mail,
-  Phone,
-  MapPin,
-  Hash,
-  CalendarDays,
-  Globe,
   ChevronRight,
+  AlertTriangle,
+  Info,
+  Ban,
+  ChevronLeft,
 } from 'lucide-react';
 import { Screen, AdminSession, Permission, OrgApplicant } from '../../shared/types';
 import type {
@@ -36,6 +33,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '../../shared/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { Textarea } from '../../shared/ui/textarea';
@@ -53,6 +51,8 @@ type PendingAction =
   | { type: 'approve'; orgId: string; orgName: string }
   | { type: 'reject'; orgId: string; orgName: string }
   | { type: 'request_info'; orgId: string; orgName: string };
+
+// ─── Label maps ───────────────────────────────────────────────────────────────
 
 const REGISTERED_NATION_LABELS: Record<RegisteredNation, string> = {
   england_wales: 'England & Wales',
@@ -94,9 +94,9 @@ const PRIMARY_SETTING_LABELS: Record<PrimarySetting, string> = {
 };
 
 const VOLUME_BAND_LABELS: Record<EstimatedMonthlyVolumeBand, string> = {
-  '0_500': '£0 – £500',
-  '500_2k': '£500 – £2k',
-  '2k_10k': '£2k – £10k',
+  '0_500': '£0–£500',
+  '500_2k': '£500–£2k',
+  '2k_10k': '£2k–£10k',
   '10k_plus': '£10k+',
 };
 
@@ -109,27 +109,142 @@ const formatDate = (iso: string | undefined): string => {
   });
 };
 
-function DetailField({
-  icon: Icon,
+// ─── Email validation ─────────────────────────────────────────────────────────
+
+const FREE_EMAIL_DOMAINS = [
+  'gmail.com',
+  'yahoo.com',
+  'yahoo.co.uk',
+  'hotmail.com',
+  'hotmail.co.uk',
+  'outlook.com',
+  'icloud.com',
+  'live.com',
+  'msn.com',
+];
+
+function isFreeEmail(email: string): boolean {
+  const domain = email.toLowerCase().split('@')[1] ?? '';
+  return FREE_EMAIL_DOMAINS.includes(domain);
+}
+
+function emailDomainMatchesWebsite(email: string, website: string): boolean {
+  try {
+    const emailDomain = email.toLowerCase().split('@')[1] ?? '';
+    const url = website.startsWith('http') ? website : `https://${website}`;
+    const siteDomain = new URL(url).hostname.replace(/^www\./, '');
+    const emailBase = emailDomain.split('.').slice(-2).join('.');
+    const siteBase = siteDomain.split('.').slice(-2).join('.');
+    return emailBase === siteBase;
+  } catch {
+    return true;
+  }
+}
+
+function hasEmailWarning(applicant: OrgApplicant): boolean {
+  const email = applicant.contact_work_email ?? '';
+  if (!email) return false;
+  if (isFreeEmail(email)) return true;
+  if (applicant.website && !emailDomainMatchesWebsite(email, applicant.website)) return true;
+  return false;
+}
+
+// ─── FieldIndicator type ─────────────────────────────────────────────────────
+
+type FieldIndicator = { type: 'success' } | { type: 'warning'; tooltip: string };
+
+// ─── DataField ────────────────────────────────────────────────────────────────
+// Renders a label/value pair with an optional inline trust signal or warning.
+// Icons are purely decorative (aria-hidden); the warning tooltip is announced
+// via Radix's built-in aria-describedby wiring on the trigger.
+
+function DataField({
   label,
   value,
+  indicator = null,
 }: {
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   label: string;
   value: string | undefined | null;
+  indicator?: FieldIndicator | null;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100">
-        <Icon className="h-3.5 w-3.5 text-gray-500" strokeWidth={1.5} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-400">{label}</p>
-        <p className="mt-0.5 truncate text-sm text-gray-800">{value || '—'}</p>
+    <div>
+      {/* text-slate-500 = #64748B → 4.62:1 on white — passes WCAG AA normal text */}
+      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        {label}
+      </p>
+      <div className="flex items-center gap-2">
+        <p className="text-base font-medium leading-relaxed text-slate-900">
+          {value || <span className="font-normal text-slate-400">—</span>}
+        </p>
+
+        {/* Success: small green dot, decorative only */}
+        {indicator?.type === 'success' && value && (
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+        )}
+
+        {/* Warning: Radix Tooltip wrapping the alert icon.
+            TooltipTrigger renders as <button>, giving keyboard focus for free.
+            aria-label on trigger gives screen readers the warning text directly;
+            the tooltip itself is an additional visual affordance for pointer users. */}
+        {indicator?.type === 'warning' && value && (
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex shrink-0 items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500"
+              aria-label={`Warning: ${indicator.tooltip}`}
+            >
+              <AlertTriangle
+                className="h-4 w-4 text-amber-500"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </TooltipTrigger>
+            <TooltipContent
+              side="top"
+              sideOffset={6}
+              className="max-w-[220px] rounded-lg bg-slate-800 px-3 py-2 text-xs font-medium text-white shadow-xl"
+            >
+              {indicator.tooltip}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </div>
     </div>
   );
 }
+
+// ─── Section ─────────────────────────────────────────────────────────────────
+// Flat content section separated by an explicit <hr> above it.
+// The first section sets divider={false} to suppress the leading rule.
+
+function Section({
+  title,
+  titleId,
+  divider = true,
+  children,
+}: {
+  title: string;
+  titleId: string;
+  divider?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={titleId}>
+      {divider && <hr className="border-slate-100" />}
+      <div className={divider ? 'py-6' : 'pb-6'}>
+        <h3
+          id={titleId}
+          className="mb-5 text-xs font-semibold uppercase tracking-widest text-slate-400"
+        >
+          {title}
+        </h3>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+// ─── ApplicantCard ────────────────────────────────────────────────────────────
 
 function ApplicantCard({
   applicant,
@@ -145,89 +260,164 @@ function ApplicantCard({
     ? (ENTITY_TYPE_LABELS[applicant.entity_type] ?? applicant.entity_type)
     : null;
 
+  const isRejected = applicant.approval_status === 'rejected';
+
   return (
     <button
       onClick={onClick}
-      className={`w-full rounded-xl border px-4 py-3.5 text-left transition-all ${
+      className={`min-h-[44px] w-full border-l-[3px] px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${
         isSelected
-          ? 'border-emerald-300 bg-emerald-50 shadow-sm'
-          : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
+          ? isRejected
+            ? 'border-l-red-400 bg-red-50/40'
+            : 'border-l-emerald-500 bg-slate-50'
+          : 'border-l-transparent hover:border-l-slate-200 hover:bg-slate-50/70'
       }`}
+      aria-pressed={isSelected}
+      aria-label={`Review ${displayName}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-gray-900">{displayName}</p>
-          {applicant.charity_number && (
-            <p className="mt-0.5 text-xs text-gray-500">{applicant.charity_number}</p>
+          <p
+            className={`truncate text-sm font-semibold ${
+              isSelected ? (isRejected ? 'text-red-700' : 'text-emerald-700') : 'text-slate-800'
+            }`}
+          >
+            {displayName}
+          </p>
+          {applicant.charity_number ? (
+            <p className="mt-0.5 font-mono text-xs text-slate-400">#{applicant.charity_number}</p>
+          ) : (
+            <p className="mt-0.5 text-xs font-medium text-red-500">No charity number</p>
           )}
         </div>
         <ChevronRight
-          className={`mt-0.5 h-4 w-4 shrink-0 transition-colors ${isSelected ? 'text-emerald-600' : 'text-gray-300'}`}
+          className={`mt-0.5 h-4 w-4 shrink-0 transition-colors ${
+            isSelected ? (isRejected ? 'text-red-400' : 'text-emerald-500') : 'text-slate-300'
+          }`}
           strokeWidth={1.5}
+          aria-hidden="true"
         />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {entityLabel && (
-          <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-600">
-            {entityLabel}
+      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        {entityLabel && <span className="text-xs text-slate-400">{entityLabel}</span>}
+        {entityLabel && applicant.estimated_monthly_volume_band && (
+          <span className="text-xs text-slate-300" aria-hidden="true">
+            ·
           </span>
         )}
-        <span className="text-xs text-gray-400">{formatDate(applicant.createdAt)}</span>
+        {applicant.estimated_monthly_volume_band && (
+          <span className="text-xs text-slate-400">
+            {VOLUME_BAND_LABELS[applicant.estimated_monthly_volume_band]}
+          </span>
+        )}
+        <span className="ml-auto text-xs text-slate-400">{formatDate(applicant.createdAt)}</span>
       </div>
     </button>
   );
 }
+
+// ─── ApplicantDetailPanel ─────────────────────────────────────────────────────
 
 function ApplicantDetailPanel({
   applicant,
   onApprove,
   onReject,
   onRequestInfo,
+  onBack,
 }: {
   applicant: OrgApplicant;
   onApprove: () => void;
   onReject: () => void;
   onRequestInfo: () => void;
+  onBack: () => void;
 }) {
   const displayName = applicant.legal_name || applicant.name || 'Unnamed Organisation';
+  const emailWarning = hasEmailWarning(applicant);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* Panel header */}
-      <div className="shrink-0 border-b border-gray-200 bg-white px-6 py-5">
+      {/* ── Mobile back button ── */}
+      <div className="shrink-0 md:hidden">
+        <button
+          onClick={onBack}
+          className="flex w-full items-center gap-1.5 px-5 py-3 text-sm font-medium text-slate-500 hover:text-slate-700"
+          aria-label="Back to application list"
+        >
+          <ChevronLeft className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          All Applications
+        </button>
+        <hr className="border-slate-100" />
+      </div>
+
+      {/* ── Header ── */}
+      <div className="shrink-0 px-8 pb-0 pt-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-5 w-5 shrink-0 text-gray-400" strokeWidth={1.5} />
-              <h2 className="truncate text-lg font-semibold text-gray-900">{displayName}</h2>
+            <div className="flex items-center gap-3">
+              <Building2
+                className="h-6 w-6 shrink-0 text-slate-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <h2 className="truncate pb-1 text-3xl font-bold tracking-tight text-slate-900">
+                {displayName}
+              </h2>
             </div>
-            <p className="mt-1 text-sm text-gray-500">
-              Submitted {formatDate(applicant.createdAt)}
-            </p>
+            <div className="mt-2 flex items-center text-sm text-slate-500">
+              {applicant.charity_number && (
+                <>
+                  <span className="font-semibold text-slate-700">#{applicant.charity_number}</span>
+                  <span className="mx-2.5 text-slate-300" aria-hidden="true">
+                    |
+                  </span>
+                </>
+              )}
+              {applicant.entity_type && (
+                <>
+                  <span>{ENTITY_TYPE_LABELS[applicant.entity_type] ?? applicant.entity_type}</span>
+                  <span className="mx-2.5 text-slate-300" aria-hidden="true">
+                    |
+                  </span>
+                </>
+              )}
+              <span>Submitted {formatDate(applicant.createdAt)}</span>
+            </div>
           </div>
-          <Badge className="shrink-0 border-amber-200 bg-amber-50 text-amber-700">
-            Pending Review
-          </Badge>
+          {applicant.approval_status === 'rejected' ? (
+            <Badge className="mt-1 shrink-0 border-red-200 bg-red-50 text-red-700">Rejected</Badge>
+          ) : (
+            <Badge className="mt-1 shrink-0 border-amber-200 bg-amber-50 text-amber-700">
+              Pending Review
+            </Badge>
+          )}
         </div>
       </div>
 
-      {/* Scrollable detail body */}
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="space-y-6">
-          {/* Organisation details */}
-          <section>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Organisation
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DetailField
-                icon={Building2}
-                label="Legal Name"
-                value={applicant.legal_name || applicant.name}
+      {/* ── Scrollable content ── */}
+      <div className="flex-1 overflow-y-auto px-8 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div>
+          <Section title="Identity" titleId="section-identity" divider={false}>
+            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+              <DataField label="Legal Name" value={applicant.legal_name || applicant.name} />
+              <DataField
+                label="Entity Type"
+                value={
+                  applicant.entity_type
+                    ? (ENTITY_TYPE_LABELS[applicant.entity_type] ?? applicant.entity_type)
+                    : undefined
+                }
               />
-              <DetailField icon={Hash} label="Charity Number" value={applicant.charity_number} />
-              <DetailField
-                icon={MapPin}
+              <DataField
+                label="Registered Postcode"
+                value={applicant.registered_postcode}
+                indicator={applicant.registered_postcode ? { type: 'success' } : null}
+              />
+              <DataField
+                label="Charity Number"
+                value={applicant.charity_number}
+                indicator={applicant.charity_number ? { type: 'success' } : null}
+              />
+              <DataField
                 label="Registered Nation"
                 value={
                   applicant.registered_nation
@@ -236,40 +426,14 @@ function ApplicantDetailPanel({
                     : undefined
                 }
               />
-              <DetailField
-                icon={MapPin}
-                label="Registered Postcode"
-                value={applicant.registered_postcode}
-              />
-              <DetailField
-                icon={Building2}
-                label="Entity Type"
-                value={
-                  applicant.entity_type
-                    ? (ENTITY_TYPE_LABELS[applicant.entity_type] ?? applicant.entity_type)
-                    : undefined
-                }
-              />
-              <DetailField
-                icon={Globe}
-                label="Currency"
-                value={applicant.currency?.toUpperCase()}
-              />
-              {applicant.website && (
-                <DetailField icon={Globe} label="Website" value={applicant.website} />
-              )}
+              {applicant.website && <DataField label="Website" value={applicant.website} />}
             </div>
-          </section>
+          </Section>
 
-          {/* Contact details */}
-          <section>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Contact
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DetailField icon={User} label="Full Name" value={applicant.contact_full_name} />
-              <DetailField
-                icon={User}
+          <Section title="Responsible Person" titleId="section-contact">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+              <DataField label="Full Name" value={applicant.contact_full_name} />
+              <DataField
                 label="Role"
                 value={
                   applicant.contact_role
@@ -277,19 +441,25 @@ function ApplicantDetailPanel({
                     : undefined
                 }
               />
-              <DetailField icon={Mail} label="Work Email" value={applicant.contact_work_email} />
-              <DetailField icon={Phone} label="Phone" value={applicant.contact_phone} />
+              <DataField
+                label="Work Email"
+                value={applicant.contact_work_email}
+                indicator={
+                  emailWarning
+                    ? {
+                        type: 'warning',
+                        tooltip: 'Domain does not match registered charity website.',
+                      }
+                    : null
+                }
+              />
+              <DataField label="Phone" value={applicant.contact_phone} />
             </div>
-          </section>
+          </Section>
 
-          {/* Fundraising profile */}
-          <section>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Fundraising Profile
-            </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <DetailField
-                icon={CheckCircle2}
+          <Section title="Compliance & Risk" titleId="section-compliance">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+              <DataField
                 label="Gift Aid Registered"
                 value={
                   applicant.gift_aid_registered
@@ -298,15 +468,12 @@ function ApplicantDetailPanel({
                     : undefined
                 }
               />
-              {applicant.gift_aid_registered === 'yes' && applicant.hmrc_charity_reference && (
-                <DetailField
-                  icon={Hash}
-                  label="HMRC Reference"
-                  value={applicant.hmrc_charity_reference}
-                />
-              )}
-              <DetailField
-                icon={Building2}
+              <DataField
+                label="HMRC Reference"
+                value={applicant.hmrc_charity_reference ?? undefined}
+                indicator={applicant.hmrc_charity_reference ? { type: 'success' } : null}
+              />
+              <DataField
                 label="Primary Setting"
                 value={
                   applicant.primary_setting
@@ -315,8 +482,7 @@ function ApplicantDetailPanel({
                     : undefined
                 }
               />
-              <DetailField
-                icon={CalendarDays}
+              <DataField
                 label="Est. Monthly Volume"
                 value={
                   applicant.estimated_monthly_volume_band
@@ -326,38 +492,97 @@ function ApplicantDetailPanel({
                 }
               />
             </div>
-          </section>
+          </Section>
         </div>
       </div>
 
-      {/* Sticky action footer */}
-      <div className="shrink-0 border-t border-gray-200 bg-white px-6 py-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={onApprove} className="bg-emerald-600 text-white hover:bg-emerald-700">
-            <CheckCircle2 className="mr-2 h-4 w-4" strokeWidth={1.5} />
-            Approve
-          </Button>
-          <Button
-            onClick={onReject}
-            variant="outline"
-            className="border-red-200 text-red-700 hover:bg-red-50 hover:border-red-300"
-          >
-            <XCircle className="mr-2 h-4 w-4" strokeWidth={1.5} />
-            Reject
-          </Button>
-          <Button
-            onClick={onRequestInfo}
-            variant="outline"
-            className="border-amber-200 text-amber-700 hover:bg-amber-50 hover:border-amber-300"
-          >
-            <MessageSquare className="mr-2 h-4 w-4" strokeWidth={1.5} />
-            Request Info
-          </Button>
+      {/* ── Footer: action bar (pending) or rejection reason (rejected) ── */}
+      {applicant.approval_status === 'rejected' ? (
+        <div className="shrink-0 border-t border-red-100 bg-red-50/60 px-6 py-4">
+          <div className="flex items-start gap-3">
+            <Ban
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-400"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-widest text-red-400">
+                Rejection Reason
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-red-700">
+                {applicant.rejection_reason || 'No reason recorded.'}
+              </p>
+            </div>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="shrink-0 flex items-center justify-between border-t border-slate-100 bg-white px-6 py-3 shadow-[0_-1px_8px_0_rgba(15,23,42,0.06)]">
+          {/* Keyboard shortcut hints — desktop only */}
+          <div
+            className="hidden items-center gap-4 text-xs text-slate-400 md:flex"
+            aria-hidden="true"
+          >
+            <span className="flex items-center gap-1.5">
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+                A
+              </kbd>
+              <span>Approve</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+                R
+              </kbd>
+              <span>Reject</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[11px] text-slate-500">
+                I
+              </kbd>
+              <span>Info</span>
+            </span>
+          </div>
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={onRequestInfo}
+              className="min-h-[36px] gap-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-700"
+              aria-label={`Request more information from ${displayName}`}
+              aria-keyshortcuts="I"
+            >
+              <Info className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              Request Info
+            </Button>
+
+            <Button
+              variant="outline"
+              onClick={onReject}
+              className="min-h-[36px] gap-2 border-red-200 text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              aria-label={`Reject ${displayName}`}
+              aria-keyshortcuts="R"
+            >
+              <Ban className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              Reject
+            </Button>
+
+            <Button
+              onClick={onApprove}
+              className="min-h-[36px] gap-2 bg-emerald-800 text-white hover:bg-emerald-900 focus-visible:outline-emerald-900"
+              aria-label={`Approve ${displayName}`}
+              aria-keyshortcuts="A"
+            >
+              <CheckCircle2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              Approve
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+// ─── ApprovalsView ────────────────────────────────────────────────────────────
 
 export function ApprovalsView({
   onNavigate,
@@ -366,9 +591,11 @@ export function ApprovalsView({
   hasPermission,
 }: ApprovalsViewProps) {
   const [applicants, setApplicants] = useState<OrgApplicant[]>([]);
+  const [rejectedApplicants, setRejectedApplicants] = useState<OrgApplicant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [requestInfoMessage, setRequestInfoMessage] = useState('');
@@ -381,10 +608,13 @@ export function ApprovalsView({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const data = await approvalsApi.fetchPendingApplicants();
-      setApplicants(data);
-      // Auto-select first item if nothing is selected
-      setSelectedId((prev) => prev ?? data[0]?.id ?? null);
+      const [pending, rejected] = await Promise.all([
+        approvalsApi.fetchPendingApplicants(),
+        approvalsApi.fetchRejectedApplicants(),
+      ]);
+      setApplicants(pending);
+      setRejectedApplicants(rejected);
+      setSelectedId((prev) => prev ?? pending[0]?.id ?? null);
     } catch {
       setLoadError('Failed to load the applicant queue. Please refresh the page.');
     } finally {
@@ -396,34 +626,66 @@ export function ApprovalsView({
     loadApplicants();
   }, [loadApplicants]);
 
-  const selectedApplicant = applicants.find((a) => a.id === selectedId) ?? null;
+  const selectedApplicant =
+    [...applicants, ...rejectedApplicants].find((a) => a.id === selectedId) ?? null;
 
-  const openApprove = () => {
+  const openApprove = useCallback(() => {
     if (!selectedApplicant) return;
     setPendingAction({
       type: 'approve',
       orgId: selectedApplicant.id,
       orgName: selectedApplicant.legal_name || selectedApplicant.name || 'this organisation',
     });
-  };
+  }, [selectedApplicant]);
 
-  const openReject = () => {
+  const openReject = useCallback(() => {
     if (!selectedApplicant) return;
     setPendingAction({
       type: 'reject',
       orgId: selectedApplicant.id,
       orgName: selectedApplicant.legal_name || selectedApplicant.name || 'this organisation',
     });
-  };
+  }, [selectedApplicant]);
 
-  const openRequestInfo = () => {
+  const openRequestInfo = useCallback(() => {
     if (!selectedApplicant) return;
     setPendingAction({
       type: 'request_info',
       orgId: selectedApplicant.id,
       orgName: selectedApplicant.legal_name || selectedApplicant.name || 'this organisation',
     });
-  };
+  }, [selectedApplicant]);
+
+  // On mobile, if the detail panel is open but there's nothing to show, snap back to the list.
+  useEffect(() => {
+    if (mobileView === 'detail' && !isLoading && !selectedApplicant) {
+      setMobileView('list');
+    }
+  }, [selectedApplicant, mobileView, isLoading]);
+
+  // Keyboard shortcuts: A=Approve, R=Reject, I=Request Info.
+  // Disabled when a dialog is open or no applicant is selected.
+  useEffect(() => {
+    if (!selectedApplicant || pendingAction) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        openApprove();
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        openReject();
+      }
+      if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        openRequestInfo();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [selectedApplicant, pendingAction, openApprove, openReject, openRequestInfo]);
 
   const closeDialog = () => {
     if (isSubmitting) return;
@@ -460,11 +722,9 @@ export function ApprovalsView({
         showToast('Information request sent.', 'success');
       }
 
-      // Remove from queue unless it was a request_info (state unchanged)
       if (pendingAction.type !== 'request_info') {
         setApplicants((prev) => {
           const next = prev.filter((a) => a.id !== pendingAction.orgId);
-          // Move selection to next available item
           if (selectedId === pendingAction.orgId) {
             setSelectedId(next[0]?.id ?? null);
           }
@@ -499,107 +759,219 @@ export function ApprovalsView({
       activeScreen="admin-approvals"
       headerTitle="Approvals"
       headerSubtitle={headerSubtitle}
+      contentBackground="bg-[#F3F1EA]"
+      headerClassName="pb-0"
     >
-      {/* Loading state */}
-      {isLoading && (
-        <div className="flex h-full items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-gray-400" strokeWidth={1.5} />
-        </div>
-      )}
+      {/* Screen reader live region */}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {selectedApplicant
+          ? `Reviewing ${selectedApplicant.legal_name || selectedApplicant.name || 'unnamed organisation'}`
+          : ''}
+      </div>
 
-      {/* Error state */}
-      {!isLoading && loadError && (
-        <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-          <AlertCircle className="h-10 w-10 text-red-400" strokeWidth={1.5} />
-          <p className="text-sm text-gray-600">{loadError}</p>
-          <Button variant="outline" onClick={loadApplicants} className="mt-2">
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {/* Empty state */}
-      {!isLoading && !loadError && applicants.length === 0 && (
-        <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-          <ClipboardCheck className="h-12 w-12 text-gray-300" strokeWidth={1.5} />
-          <h2 className="text-lg font-semibold text-gray-700">No applications pending</h2>
-          <p className="max-w-xs text-sm text-gray-400">
-            New organisation applications will appear here for review.
-          </p>
-        </div>
-      )}
-
-      {/* Main two-panel layout */}
-      {!isLoading && !loadError && applicants.length > 0 && (
-        <div className="flex h-full overflow-hidden">
-          {/* Queue list */}
-          <aside className="flex w-80 shrink-0 flex-col border-r border-gray-200 bg-gray-50">
-            <div className="shrink-0 border-b border-gray-200 px-4 py-3">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold text-gray-700">Pending Review</span>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
-                  {pendingCount}
-                </span>
-              </div>
-            </div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-3">
-              {applicants.map((applicant) => (
-                <ApplicantCard
-                  key={applicant.id}
-                  applicant={applicant}
-                  isSelected={applicant.id === selectedId}
-                  onClick={() => setSelectedId(applicant.id)}
-                />
-              ))}
-            </div>
-          </aside>
-
-          {/* Detail panel */}
-          <main className="flex-1 overflow-hidden bg-white">
-            {selectedApplicant ? (
-              <ApplicantDetailPanel
-                applicant={selectedApplicant}
-                onApprove={openApprove}
-                onReject={openReject}
-                onRequestInfo={openRequestInfo}
+      {/* ── Floating Workspace ──
+          The outer div is the slate-50 canvas that fills the full content area.
+          The inner div is the white workspace card with rounded top corners — its
+          top-left and top-right radii reveal the slate-50 canvas behind them,
+          creating the "floating" curve. The header above (transparent, pb-6) gives
+          breathing room so the curve registers visually before the workspace begins. */}
+      <div className="flex h-full flex-col bg-[#F3F1EA]">
+        <div className="flex min-h-0 flex-1 overflow-hidden bg-white shadow-sm">
+          {/* Loading */}
+          {isLoading && (
+            <div className="flex h-full w-full items-center justify-center" aria-busy="true">
+              <Loader2
+                className="h-8 w-8 animate-spin text-slate-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
               />
-            ) : (
-              <div className="flex h-full items-center justify-center text-sm text-gray-400">
-                Select an application to review
+              <span className="sr-only">Loading applications…</span>
+            </div>
+          )}
+
+          {/* Error */}
+          {!isLoading && loadError && (
+            <div
+              role="alert"
+              className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center"
+            >
+              <AlertCircle
+                className="h-10 w-10 text-red-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <p className="text-sm text-slate-600">{loadError}</p>
+              <Button variant="outline" onClick={loadApplicants} className="mt-2">
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {/* Empty */}
+          {!isLoading &&
+            !loadError &&
+            applicants.length === 0 &&
+            rejectedApplicants.length === 0 && (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-8 text-center">
+                <ClipboardCheck
+                  className="h-12 w-12 text-slate-300"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <h2 className="text-lg font-semibold text-slate-700">No applications pending</h2>
+                <p className="max-w-xs text-sm text-slate-400">
+                  New organisation applications will appear here for review.
+                </p>
               </div>
             )}
-          </main>
-        </div>
-      )}
 
-      {/* Approve dialog */}
+          {/* ── Two-panel layout ── */}
+          {!isLoading && !loadError && (applicants.length > 0 || rejectedApplicants.length > 0) && (
+            <div className="flex h-full w-full overflow-hidden">
+              {/* Queue list */}
+              <aside
+                aria-label="Pending applications"
+                className={`shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 ${
+                  mobileView === 'list' ? 'flex w-full' : 'hidden'
+                }`}
+              >
+                <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {/* Pending Review section */}
+                  {applicants.length > 0 && (
+                    <>
+                      <div className="sticky top-0 z-10 bg-white px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                            Pending Review
+                          </h2>
+                          <span
+                            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700"
+                            aria-label={`${pendingCount} pending`}
+                          >
+                            {pendingCount}
+                          </span>
+                        </div>
+                      </div>
+                      <div role="list" aria-label="Pending applications">
+                        {applicants.map((applicant) => (
+                          <div role="listitem" key={applicant.id}>
+                            <ApplicantCard
+                              applicant={applicant}
+                              isSelected={applicant.id === selectedId}
+                              onClick={() => {
+                                setSelectedId(applicant.id);
+                                setMobileView('detail');
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {/* Rejected section */}
+                  {rejectedApplicants.length > 0 && (
+                    <>
+                      <div
+                        className={`sticky top-0 z-10 bg-white px-5 py-3 ${applicants.length > 0 ? 'border-t border-slate-100' : ''}`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                            Rejected
+                          </h2>
+                          <span
+                            className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-600"
+                            aria-label={`${rejectedApplicants.length} rejected`}
+                          >
+                            {rejectedApplicants.length}
+                          </span>
+                        </div>
+                      </div>
+                      <div role="list" aria-label="Rejected applications">
+                        {rejectedApplicants.map((applicant) => (
+                          <div role="listitem" key={applicant.id}>
+                            <ApplicantCard
+                              applicant={applicant}
+                              isSelected={applicant.id === selectedId}
+                              onClick={() => {
+                                setSelectedId(applicant.id);
+                                setMobileView('detail');
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </aside>
+
+              {/* Detail panel */}
+              <main
+                className={`overflow-hidden bg-white md:flex md:flex-1 md:flex-col ${
+                  mobileView === 'detail' ? 'flex flex-1 flex-col' : 'hidden'
+                }`}
+              >
+                {selectedApplicant ? (
+                  <ApplicantDetailPanel
+                    applicant={selectedApplicant}
+                    onApprove={openApprove}
+                    onReject={openReject}
+                    onRequestInfo={openRequestInfo}
+                    onBack={() => setMobileView('list')}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                    Select an application to review
+                  </div>
+                )}
+              </main>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Approve dialog ── */}
       <Dialog open={pendingAction?.type === 'approve'} onOpenChange={closeDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" strokeWidth={1.5} />
+        <DialogContent className="sm:max-w-lg sm:p-8">
+          <DialogHeader className="space-y-3">
+            <DialogTitle className="flex items-center gap-2.5 text-xl">
+              <CheckCircle2
+                className="h-5 w-5 text-emerald-600"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
               Approve Application
             </DialogTitle>
-            <DialogDescription>
-              Approve <strong>{pendingAction?.orgName}</strong>? This will transition their status
-              to <strong>approved — KYC pending</strong> and notify the organisation.
+            <DialogDescription className="text-sm leading-relaxed text-slate-500">
+              This action will approve{' '}
+              <strong className="font-semibold text-slate-800">{pendingAction?.orgName}</strong>.
+              Their account status will update to 'Approved: KYC Pending', and an automated email
+              will be sent to notify the organization.
             </DialogDescription>
           </DialogHeader>
           {actionError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+              {actionError}
+            </p>
           )}
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={closeDialog} disabled={isSubmitting}>
+          <DialogFooter className="mt-2 flex-row gap-3">
+            <Button
+              variant="ghost"
+              onClick={closeDialog}
+              disabled={isSubmitting}
+              className="h-11 flex-1 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+            >
               Cancel
             </Button>
             <Button
               onClick={handleConfirmAction}
               disabled={isSubmitting}
-              className="bg-emerald-600 hover:bg-emerald-700"
+              className="h-11 flex-1 rounded-xl bg-emerald-800 hover:bg-emerald-900"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                   Approving…
                 </>
               ) : (
@@ -610,26 +982,32 @@ export function ApprovalsView({
         </DialogContent>
       </Dialog>
 
-      {/* Reject dialog */}
+      {/* ── Reject dialog ── */}
       <Dialog open={pendingAction?.type === 'reject'} onOpenChange={closeDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-red-600" strokeWidth={1.5} />
+        <DialogContent className="sm:max-w-lg sm:p-8">
+          <DialogHeader className="space-y-3">
+            <DialogTitle className="flex items-center gap-2.5 text-xl">
+              <XCircle className="h-5 w-5 text-red-600" strokeWidth={1.5} aria-hidden="true" />
               Reject Application
             </DialogTitle>
-            <DialogDescription>
-              Reject <strong>{pendingAction?.orgName}</strong>. A reason is required and will be
-              stored in the audit log.
+            <DialogDescription className="text-sm leading-relaxed text-slate-500">
+              Please provide a reason for rejecting{' '}
+              <strong className="font-semibold text-slate-800">{pendingAction?.orgName}</strong>.
+              This explanation will be sent directly to the organization and permanently recorded in
+              the audit log.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700" htmlFor="reject-reason">
-              Rejection reason <span className="text-red-500">*</span>
+          <div className="-mt-1 flex flex-col gap-4">
+            <label className="text-base font-medium text-slate-700" htmlFor="reject-reason">
+              Rejection Reason{' '}
+              <span aria-hidden="true" className="text-red-500">
+                *
+              </span>
+              <span className="sr-only">(required)</span>
             </label>
             <Textarea
               id="reject-reason"
-              placeholder="Explain why this application is being rejected…"
+              placeholder="Specify the compliance issue or missing criteria..."
               value={rejectReason}
               onChange={(e) => {
                 setRejectReason(e.target.value);
@@ -637,24 +1015,37 @@ export function ApprovalsView({
               }}
               rows={4}
               disabled={isSubmitting}
-              className="resize-none"
+              className="resize-none rounded-xl border border-slate-200 px-4 py-3 focus:border-slate-400 focus-visible:ring-0 focus-visible:ring-offset-0"
+              aria-required="true"
+              aria-describedby={actionError ? 'reject-error' : undefined}
             />
           </div>
           {actionError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>
+            <p
+              id="reject-error"
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              {actionError}
+            </p>
           )}
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={closeDialog} disabled={isSubmitting}>
+          <DialogFooter className="mt-2 flex-row gap-3">
+            <Button
+              variant="ghost"
+              onClick={closeDialog}
+              disabled={isSubmitting}
+              className="h-11 flex-1 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+            >
               Cancel
             </Button>
             <Button
               onClick={handleConfirmAction}
               disabled={isSubmitting || !rejectReason.trim()}
-              className="bg-red-600 hover:bg-red-700"
+              className="h-11 flex-1 rounded-xl bg-red-600 hover:bg-red-700"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                   Rejecting…
                 </>
               ) : (
@@ -665,26 +1056,35 @@ export function ApprovalsView({
         </DialogContent>
       </Dialog>
 
-      {/* Request info dialog */}
+      {/* ── Request info dialog ── */}
       <Dialog open={pendingAction?.type === 'request_info'} onOpenChange={closeDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-amber-600" strokeWidth={1.5} />
+        <DialogContent className="sm:max-w-lg sm:p-8">
+          <DialogHeader className="space-y-3">
+            <DialogTitle className="flex items-center gap-2.5 text-xl">
+              <MessageSquare
+                className="h-5 w-5 text-amber-600"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
               Request Additional Information
             </DialogTitle>
-            <DialogDescription>
-              Send a message to <strong>{pendingAction?.orgName}</strong> requesting more
-              information. Their application will remain in pending review.
+            <DialogDescription className="text-sm leading-relaxed text-slate-500">
+              Specify the details required from{' '}
+              <strong className="font-semibold text-slate-800">{pendingAction?.orgName}</strong>.
+              Their application will remain in the pending queue until a response is received.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700" htmlFor="request-info-message">
-              Message <span className="text-red-500">*</span>
+          <div className="-mt-1 flex flex-col gap-4">
+            <label className="text-base font-medium text-slate-700" htmlFor="request-info-message">
+              Message{' '}
+              <span aria-hidden="true" className="text-red-500">
+                *
+              </span>
+              <span className="sr-only">(required)</span>
             </label>
             <Textarea
               id="request-info-message"
-              placeholder="Describe what additional information is needed…"
+              placeholder="Detail the exact documentation or clarification needed..."
               value={requestInfoMessage}
               onChange={(e) => {
                 setRequestInfoMessage(e.target.value);
@@ -692,24 +1092,37 @@ export function ApprovalsView({
               }}
               rows={4}
               disabled={isSubmitting}
-              className="resize-none"
+              className="resize-none rounded-xl border border-slate-200 px-4 py-3 focus:border-slate-400 focus-visible:ring-0 focus-visible:ring-offset-0"
+              aria-required="true"
+              aria-describedby={actionError ? 'request-info-error' : undefined}
             />
           </div>
           {actionError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>
+            <p
+              id="request-info-error"
+              role="alert"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              {actionError}
+            </p>
           )}
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button variant="outline" onClick={closeDialog} disabled={isSubmitting}>
+          <DialogFooter className="mt-2 flex-row gap-3">
+            <Button
+              variant="ghost"
+              onClick={closeDialog}
+              disabled={isSubmitting}
+              className="h-11 flex-1 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-700"
+            >
               Cancel
             </Button>
             <Button
               onClick={handleConfirmAction}
               disabled={isSubmitting || !requestInfoMessage.trim()}
-              className="bg-amber-600 hover:bg-amber-700"
+              className="h-11 flex-1 rounded-xl bg-amber-600 hover:bg-amber-700"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                   Sending…
                 </>
               ) : (

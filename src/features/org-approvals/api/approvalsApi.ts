@@ -49,6 +49,15 @@ export const approvalsApi = {
     })) as OrgApplicant[];
   },
 
+  async fetchRejectedApplicants(): Promise<OrgApplicant[]> {
+    const q = query(collection(db, 'organizations'), where('approval_status', '==', 'rejected'));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((docSnapshot) => ({
+      id: docSnapshot.id,
+      ...docSnapshot.data(),
+    })) as OrgApplicant[];
+  },
+
   async approveOrganisation(orgId: string): Promise<void> {
     await callApprovalFunction(FUNCTION_URLS.approveOrganisation, { orgId });
   },
