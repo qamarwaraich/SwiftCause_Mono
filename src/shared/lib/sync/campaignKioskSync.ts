@@ -72,8 +72,7 @@ function logSync(
 
   switch (level) {
     case 'info':
-      // eslint-disable-next-line no-console
-      console.log(logMessage, logData);
+      console.info(logMessage, logData);
       break;
     case 'warn':
       console.warn(logMessage, logData);

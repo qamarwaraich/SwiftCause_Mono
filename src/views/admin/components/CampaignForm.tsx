@@ -363,7 +363,7 @@ export function CampaignForm({
         </VisuallyHidden>
 
         {/* Mobile Header - Fixed */}
-        <div className="sm:hidden flex flex-col border-b border-gray-200 bg-gradient-to-r from-gray-50 to-gray-100 flex-shrink-0">
+        <div className="sm:hidden flex flex-col border-b border-gray-200 bg-linear-to-r from-gray-50 to-gray-100 shrink-0">
           {/* Header with aligned controls and title */}
           <div className="flex items-center justify-between px-4 pt-3 pb-4">
             <Button
@@ -400,7 +400,7 @@ export function CampaignForm({
           <nav
             className={`${
               isMobileSidebarOpen ? 'block' : 'hidden'
-            } sm:block w-full sm:w-72 bg-gradient-to-b from-gray-50 to-gray-100 sm:bg-gray-50 border-r border-gray-200 p-6 sm:p-8 absolute sm:relative z-10 sm:z-auto h-full sm:h-auto flex-shrink-0 shadow-xl sm:shadow-none`}
+            } sm:block w-full sm:w-72 bg-linear-to-b from-gray-50 to-gray-100 sm:bg-gray-50 border-r border-gray-200 p-6 sm:p-8 absolute sm:relative z-10 sm:z-auto h-full sm:h-auto shrink-0 shadow-xl sm:shadow-none`}
             aria-label="Campaign setup navigation"
           >
             {/* Mobile Navigation Header */}
@@ -447,7 +447,7 @@ export function CampaignForm({
           {/* Main Content Column - Flex container */}
           <div className="flex-1 flex flex-col min-h-0 min-w-0">
             {/* Header - Fixed */}
-            <header className="hidden sm:flex items-center justify-between p-6 lg:p-8 border-b border-gray-200 flex-shrink-0">
+            <header className="hidden sm:flex items-center justify-between p-6 lg:p-8 border-b border-gray-200 shrink-0">
               <div className="flex items-center gap-4">
                 <div className="text-base text-gray-500 uppercase tracking-wide font-medium">
                   {editingCampaign ? 'EDIT • CAMPAIGN' : 'SETUP • NEW CAMPAIGN'}
@@ -1313,7 +1313,7 @@ export function CampaignForm({
             </div>
 
             {/* Footer - Fixed */}
-            <footer className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-6 lg:p-8 border-t border-gray-200 bg-gray-50 gap-4 sm:gap-0 flex-shrink-0">
+            <footer className="flex flex-col sm:flex-row items-center justify-between p-4 sm:p-6 lg:p-8 border-t border-gray-200 bg-gray-50 gap-4 sm:gap-0 shrink-0">
               <Button
                 variant="ghost"
                 onClick={onSaveDraft}

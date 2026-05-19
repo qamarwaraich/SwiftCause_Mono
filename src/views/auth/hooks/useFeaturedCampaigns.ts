@@ -14,17 +14,17 @@ export function useFeaturedCampaigns(limit: number = 3) {
         setLoading(true);
         setError(null);
 
-        const firestoreCampaigns = await getTopCampaigns(limit);
+        const firestoreCampaigns = (await getTopCampaigns(limit)) as FirestoreCampaign[];
 
         const transformedCampaigns: Campaign[] = firestoreCampaigns
-          .filter((c: any) => c.status === 'active')
-          .map((c: any, index: number) => ({
+          .filter((c) => c.status === 'active')
+          .map((c, index: number) => ({
             id: c.id,
-            title: c.name || c.title || 'Untitled Campaign',
+            title: c.title || 'Untitled Campaign',
             description: c.description || 'Help us reach our goal and make a difference',
             raised: c.raised || 0,
-            goal: c.goal || c.targetAmount || 10000,
-            supporters: c.donationCount || c.supporters || 0,
+            goal: c.goal || 10000,
+            supporters: c.donationCount || 0,
             category: c.category || 'General',
             isActive: c.status === 'active',
             createdAt: c.createdAt,
