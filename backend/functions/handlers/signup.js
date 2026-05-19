@@ -440,6 +440,7 @@ const completeSignupProfile = (req, res) => {
         currency: currency.trim(),
         tags: [],
         createdAt: signupTimestamp,
+        approval_status: 'pending_review',
         legal_name: normalized.legal_name,
         charity_number: normalized.charity_number,
         registered_nation: normalized.registered_nation,

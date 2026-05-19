@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/shared/lib/auth-provider';
-import { ApprovalsPlaceholder } from '@/views/admin/ApprovalsPlaceholder';
+import { ApprovalsView } from '@/views/admin/ApprovalsView';
 import { Loader } from '@/shared/ui/Loader';
 import { Screen } from '@/shared/types';
 
@@ -23,7 +23,7 @@ export default function AdminApprovalsPage() {
   }
 
   return (
-    <ApprovalsPlaceholder
+    <ApprovalsView
       onNavigate={handleNavigate}
       onLogout={handleLogout}
       userSession={currentAdminSession}

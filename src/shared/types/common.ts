@@ -87,12 +87,32 @@ export interface Organization {
   website?: string;
   tags?: string[];
   createdAt?: string;
+  approval_status?: OrgApprovalStatus;
   stripe?: {
     accountId?: string;
     chargesEnabled?: boolean;
     payoutsEnabled?: boolean;
   };
   settings?: OrganizationSettings;
+}
+
+export interface OrgApplicant extends Organization {
+  legal_name?: string;
+  charity_number?: string;
+  registered_nation?: RegisteredNation;
+  registered_postcode?: string;
+  entity_type?: EntityType;
+  contact_full_name?: string;
+  contact_role?: ContactRole;
+  contact_work_email?: string;
+  contact_phone?: string;
+  gift_aid_registered?: GiftAidRegistered;
+  hmrc_charity_reference?: string | null;
+  primary_setting?: PrimarySetting;
+  estimated_monthly_volume_band?: EstimatedMonthlyVolumeBand;
+  rejection_reason?: string;
+  rejected_at?: string;
+  rejected_by?: string;
 }
 
 export interface AdminSession {
@@ -117,6 +137,22 @@ export interface KioskSession {
   loginMethod: 'qr' | 'manual';
   organizationId?: string;
   organizationCurrency?: string;
+}
+
+export type OrgApprovalStatus = 'pending_review' | 'approved_kyc_pending' | 'rejected' | 'active';
+
+export type OrgApprovalActionType = 'approve' | 'reject' | 'request_info';
+
+export interface OrgAuditEntry {
+  id: string;
+  organisation_id: string;
+  previous_status: OrgApprovalStatus | null;
+  resulting_status: OrgApprovalStatus;
+  acting_super_admin_id: string;
+  action_type: OrgApprovalActionType;
+  reason?: string;
+  message?: string;
+  created_at: string;
 }
 
 export type RegisteredNation = 'england_wales' | 'scotland' | 'northern_ireland';

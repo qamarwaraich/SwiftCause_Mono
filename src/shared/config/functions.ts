@@ -46,6 +46,10 @@ export const FUNCTION_URLS = {
   getPaymentHistory: getFunctionUrl('getPaymentHistory'),
   // Gift Aid magic link validation
   validateMagicLinkToken: getFunctionUrl('validateMagicLinkToken'),
+  // Super admin approvals
+  approveOrganisation: getFunctionUrl('approveOrganisation'),
+  rejectOrganisation: getFunctionUrl('rejectOrganisation'),
+  requestOrganisationInfo: getFunctionUrl('requestOrganisationInfo'),
 } as const;
 
 export default FUNCTION_URLS;

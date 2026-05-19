@@ -300,6 +300,17 @@ service cloud.firestore {
     }
     
     // ============================================
+    // ORG APPROVAL AUDIT LOG
+    // ============================================
+
+    // Immutable audit trail written exclusively by backend functions (Admin SDK).
+    // Super admins may read entries; no client-side writes, updates, or deletes permitted.
+    match /orgAuditLog/{auditId} {
+      allow read: if isPrivilegedAdmin();
+      allow write: if false;
+    }
+
+    // ============================================
     // DEFAULT DENY (Explicit)
     // ============================================
     

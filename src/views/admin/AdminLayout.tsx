@@ -85,6 +85,8 @@ interface AdminLayoutProps {
   onHeaderSearchChange?: (value: string) => void;
   hideSidebarTrigger?: boolean;
   hideHeader?: boolean;
+  contentBackground?: string;
+  headerClassName?: string;
 }
 
 // Get user initials for avatar
@@ -739,6 +741,8 @@ export function AdminLayout({
   onHeaderSearchChange,
   hideSidebarTrigger,
   hideHeader,
+  contentBackground,
+  headerClassName,
 }: AdminLayoutProps) {
   const { showToast } = useToast();
   const { organization } = useOrganization(userSession.user.organizationId ?? null);
@@ -1204,9 +1208,11 @@ export function AdminLayout({
             isLoadingStripe={isLoadingStripe}
           />
 
-          <SidebarInset className="flex-1 flex flex-col overflow-hidden bg-[#F3F1EA]">
+          <SidebarInset
+            className={`flex-1 flex flex-col overflow-hidden ${contentBackground ?? 'bg-[#F3F1EA]'}`}
+          >
             {!hideHeader && (
-              <header className="bg-transparent">
+              <header className={`bg-transparent${headerClassName ? ` ${headerClassName}` : ''}`}>
                 <AdminPageHeader
                   title={resolvedTitle}
                   subtitle={resolvedSubtitle}
@@ -1246,7 +1252,7 @@ export function AdminLayout({
             )}
 
             <main
-              className="flex-1 w-full bg-[#F3F1EA] overflow-y-auto overflow-x-hidden"
+              className={`flex-1 w-full ${contentBackground ?? 'bg-[#F3F1EA]'} overflow-y-auto overflow-x-hidden`}
               style={{ scrollbarGutter: 'stable' }}
               data-testid="main-content-area"
             >
