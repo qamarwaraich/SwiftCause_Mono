@@ -1,11 +1,5 @@
 import React from 'react';
-import {
-  PieChart,
-  Pie,
-  Cell,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 
 interface DeviceData {
   name: string;
@@ -18,20 +12,24 @@ interface DeviceChartProps {
 
 // Professional color palette
 const CHART_COLORS = [
-  "#4F46E5", // Indigo-600 (Primary)
-  "#10B981", // Emerald-500 (Secondary)
-  "#8B5CF6", // Violet-500
-  "#F59E0B", // Amber-500
-  "#06B6D4", // Cyan-500
-  "#EC4899", // Pink-500
-  "#F97316", // Orange-500
-  "#84CC16", // Lime-500
-  "#14B8A6", // Teal-500
-  "#64748B"  // Slate-500
+  '#4F46E5', // Indigo-600 (Primary)
+  '#10B981', // Emerald-500 (Secondary)
+  '#8B5CF6', // Violet-500
+  '#F59E0B', // Amber-500
+  '#06B6D4', // Cyan-500
+  '#EC4899', // Pink-500
+  '#F97316', // Orange-500
+  '#84CC16', // Lime-500
+  '#14B8A6', // Teal-500
+  '#64748B', // Slate-500
 ];
 
-// Custom Tooltip Component
-const CustomTooltip = ({ active, payload }: any) => {
+interface TooltipProps {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number }>;
+}
+
+const CustomTooltip = ({ active, payload }: TooltipProps) => {
   if (active && payload && payload.length) {
     return (
       <div className="bg-white p-3 border border-gray-100 shadow-lg rounded-lg text-sm">
@@ -85,27 +83,20 @@ export function DeviceChart({ data }: DeviceChartProps) {
           <Tooltip content={<CustomTooltip />} />
         </PieChart>
       </ResponsiveContainer>
-      
+
       {/* Legend */}
       <div className="mt-4 border-t pt-4">
         <div className="grid grid-cols-1 gap-2">
           {dataWithColors.map((entry) => (
-            <div
-              key={entry.name}
-              className="flex items-center justify-between text-sm"
-            >
+            <div key={entry.name} className="flex items-center justify-between text-sm">
               <div className="flex items-center gap-2">
                 <span
-                  className="h-3 w-3 rounded-sm flex-shrink-0"
+                  className="h-3 w-3 rounded-sm shrink-0"
                   style={{ backgroundColor: entry.color }}
                 />
-                <span className="text-gray-600 truncate">
-                  {entry.name}
-                </span>
+                <span className="text-gray-600 truncate">{entry.name}</span>
               </div>
-              <span className="font-semibold text-gray-800">
-                {entry.value}
-              </span>
+              <span className="font-semibold text-gray-800">{entry.value}</span>
             </div>
           ))}
         </div>

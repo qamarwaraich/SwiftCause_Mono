@@ -1,13 +1,15 @@
 import { useState, useCallback } from 'react';
+import type { ChangeEvent } from 'react';
 import { useCampaigns } from '../../../entities/campaign/model/hooks';
+import type { Campaign } from '../../../entities/campaign';
 import { storage, db } from '../firebase';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { addDoc, collection, updateDoc, doc } from 'firebase/firestore';
 
 export interface CampaignSaveData {
   title: string;
-  briefOverview?: string;  // Maps to description in DB
-  description: string;      // Maps to longDescription in DB
+  briefOverview?: string; // Maps to description in DB
+  description: string; // Maps to longDescription in DB
   goal: number;
   status: string;
   startDate: Date | string;
@@ -24,7 +26,7 @@ export interface CampaignSaveData {
   organizationInfoDescription?: string;
   organizationInfoWebsite?: string;
   organizationInfoLogo?: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface SaveCampaignOptions {
@@ -41,10 +43,10 @@ export interface SaveCampaignOptions {
  * briefOverview -> description (short summary for cards)
  * description -> longDescription (detailed campaign story)
  */
-export function mapFormDataToDatabase(formData: any) {
+export function mapFormDataToDatabase(formData: CampaignSaveData) {
   return {
     title: formData.title,
-    description: formData.briefOverview || '',  // Brief overview goes to description
+    description: formData.briefOverview || '', // Brief overview goes to description
     longDescription: formData.description || '', // Detailed story goes to longDescription
     goal: Number(formData.goal),
     status: formData.status || 'active',
@@ -59,7 +61,8 @@ export function mapFormDataToDatabase(formData: any) {
 }
 
 export function useCampaignManagement(organizationId?: string) {
-  const { campaigns, updateWithImage, create, createWithImage, loading, error, remove, refresh } = useCampaigns(organizationId);
+  const { campaigns, updateWithImage, create, createWithImage, loading, error, remove, refresh } =
+    useCampaigns(organizationId);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingGallery, setUploadingGallery] = useState(false);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
@@ -77,12 +80,12 @@ export function useCampaignManagement(organizationId?: string) {
       const downloadURL = await getDownloadURL(snapshot.ref);
       return downloadURL;
     } catch (error) {
-      console.error("Error uploading file:", error);
-      throw new Error("Failed to upload file.");
+      console.error('Error uploading file:', error);
+      throw new Error('Failed to upload file.');
     }
   }, []);
 
-  const handleImageSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageSelect = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
       setSelectedImage(file);
@@ -94,20 +97,20 @@ export function useCampaignManagement(organizationId?: string) {
     }
   }, []);
 
-  const handleGalleryImagesSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGalleryImagesSelect = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (files) {
       const newFiles = Array.from(files);
-      
+
       // Limit to a maximum of 4 images total
       if (newFiles.length > 4) {
-        alert("You can only upload a maximum of 4 gallery images.");
+        alert('You can only upload a maximum of 4 gallery images.');
         return;
       }
 
       // Replace the entire array (don't append) since CampaignForm sends all files
       setSelectedGalleryImages(newFiles);
-      
+
       // Create previews for all files
       setGalleryPreviews([]); // Clear existing previews first
       newFiles.forEach((file) => {
@@ -120,71 +123,82 @@ export function useCampaignManagement(organizationId?: string) {
     }
   }, []);
 
-  const handleImageUpload = useCallback(async (campaignId: string, campaignData: CampaignSaveData) => {
-    if (!selectedImage) return null;
-    
-    setUploadingImage(true);
-    try {
-      const filePath = `campaigns/${campaignId}/coverImage/${selectedImage.name}`;
-      const downloadURL = await uploadFile(selectedImage, filePath);
-      
-      if (!downloadURL) {
-        throw new Error('Failed to upload image');
-      }
+  const handleImageUpload = useCallback(
+    async (campaignId: string, campaignData: CampaignSaveData) => {
+      if (!selectedImage) return null;
 
-      let updatedData;
-      if (campaignId) {
-        updatedData = await updateWithImage(campaignId, { ...campaignData, coverImageUrl: downloadURL } as any);
-      } else {
-        updatedData = await createWithImage({ ...campaignData, coverImageUrl: downloadURL } as any);
-      }
-      
-      const coverImageUrl = (updatedData as any).coverImageUrl || downloadURL;
-      setImagePreview(coverImageUrl);
-      setSelectedImage(null);
-      return updatedData;
-    } catch (error) {
-      throw error;
-    } finally {
-      setUploadingImage(false);
-    }
-  }, [selectedImage, updateWithImage, uploadFile, createWithImage]);
+      setUploadingImage(true);
+      try {
+        const filePath = `campaigns/${campaignId}/coverImage/${selectedImage.name}`;
+        const downloadURL = await uploadFile(selectedImage, filePath);
 
-  const handleGalleryImagesUpload = useCallback(async (campaignId: string, existingGalleryUrls: string[] = []) => {
-    if (selectedGalleryImages.length === 0) return existingGalleryUrls;
-    
-    setUploadingGallery(true);
-    try {
-      const uploadedUrls: string[] = [];
-      
-      for (const file of selectedGalleryImages) {
-        try {
-          const filePath = `campaigns/${campaignId}/galleryImages/${file.name}`;
-          const downloadURL = await uploadFile(file, filePath);
-          if (downloadURL) {
-            uploadedUrls.push(downloadURL);
-          }
-        } catch (error) {
-          console.error(`Error uploading gallery image ${file.name}:`, error);
+        if (!downloadURL) {
+          throw new Error('Failed to upload image');
         }
+
+        let updatedData;
+        if (campaignId) {
+          updatedData = await updateWithImage(campaignId, {
+            ...campaignData,
+            coverImageUrl: downloadURL,
+          } as Partial<Campaign>);
+        } else {
+          updatedData = await createWithImage({
+            ...campaignData,
+            coverImageUrl: downloadURL,
+          } as Omit<Campaign, 'id'>);
+        }
+
+        const coverImageUrl =
+          ((updatedData as Record<string, unknown>).coverImageUrl as string) || downloadURL;
+        setImagePreview(coverImageUrl);
+        setSelectedImage(null);
+        return updatedData;
+      } finally {
+        setUploadingImage(false);
       }
-      
-      const finalGalleryUrls = [...existingGalleryUrls, ...uploadedUrls];
-      setGalleryPreviews(finalGalleryUrls);
-      setSelectedGalleryImages([]);
-      
-      return finalGalleryUrls;
-    } catch (error) {
-      console.error("Error uploading gallery images:", error);
-      throw error;
-    } finally {
-      setUploadingGallery(false);
-    }
-  }, [selectedGalleryImages, uploadFile]);
+    },
+    [selectedImage, updateWithImage, uploadFile, createWithImage],
+  );
+
+  const handleGalleryImagesUpload = useCallback(
+    async (campaignId: string, existingGalleryUrls: string[] = []) => {
+      if (selectedGalleryImages.length === 0) return existingGalleryUrls;
+
+      setUploadingGallery(true);
+      try {
+        const uploadedUrls: string[] = [];
+
+        for (const file of selectedGalleryImages) {
+          try {
+            const filePath = `campaigns/${campaignId}/galleryImages/${file.name}`;
+            const downloadURL = await uploadFile(file, filePath);
+            if (downloadURL) {
+              uploadedUrls.push(downloadURL);
+            }
+          } catch (error) {
+            console.error(`Error uploading gallery image ${file.name}:`, error);
+          }
+        }
+
+        const finalGalleryUrls = [...existingGalleryUrls, ...uploadedUrls];
+        setGalleryPreviews(finalGalleryUrls);
+        setSelectedGalleryImages([]);
+
+        return finalGalleryUrls;
+      } catch (error) {
+        console.error('Error uploading gallery images:', error);
+        throw error;
+      } finally {
+        setUploadingGallery(false);
+      }
+    },
+    [selectedGalleryImages, uploadFile],
+  );
 
   const removeGalleryImage = useCallback((index: number, existingUrls: string[]) => {
     const existingCount = existingUrls.length;
-    
+
     if (index < existingCount) {
       // Removing an existing URL
       return existingUrls.filter((_, i) => i !== index);
@@ -223,101 +237,108 @@ export function useCampaignManagement(organizationId?: string) {
    * - Campaign creation or update
    * - All validation and error handling
    */
-  const saveCampaign = useCallback(async (
-    campaignData: CampaignSaveData,
-    options: SaveCampaignOptions
-  ) => {
-    const { campaignId, isUpdate, organizationId, selectedOrganizationLogo, onProgress, onError } = options;
-    
-    try {
-      let finalData = { ...campaignData };
-      let tempCampaignId = campaignId || `temp_${Date.now()}`;
+  const saveCampaign = useCallback(
+    async (campaignData: CampaignSaveData, options: SaveCampaignOptions) => {
+      const {
+        campaignId,
+        isUpdate,
+        organizationId,
+        selectedOrganizationLogo,
+        onProgress,
+        onError,
+      } = options;
 
-      // Step 1: Upload cover image if selected
-      if (selectedImage) {
-        onProgress?.('Uploading cover image...');
-        try {
-          const filePath = `campaigns/${tempCampaignId}/coverImage/${selectedImage.name}`;
-          const coverImageUrl = await uploadFile(selectedImage, filePath);
-          if (coverImageUrl) {
-            finalData.coverImageUrl = coverImageUrl;
+      try {
+        const finalData = { ...campaignData };
+        const tempCampaignId = campaignId || `temp_${Date.now()}`;
+
+        // Step 1: Upload cover image if selected
+        if (selectedImage) {
+          onProgress?.('Uploading cover image...');
+          try {
+            const filePath = `campaigns/${tempCampaignId}/coverImage/${selectedImage.name}`;
+            const coverImageUrl = await uploadFile(selectedImage, filePath);
+            if (coverImageUrl) {
+              finalData.coverImageUrl = coverImageUrl;
+            }
+            clearImageSelection();
+          } catch (error) {
+            console.error('Error uploading cover image:', error);
+            onError?.('Failed to upload cover image');
+            throw error;
           }
-          clearImageSelection();
-        } catch (error) {
-          console.error('Error uploading cover image:', error);
-          onError?.('Failed to upload cover image');
-          throw error;
         }
-      }
 
-      // Step 2: Upload organization logo if provided
-      if (selectedOrganizationLogo) {
-        onProgress?.('Uploading organization logo...');
-        try {
-          const filePath = `campaigns/${tempCampaignId}/organizationLogo/${selectedOrganizationLogo.name}`;
-          const logoUrl = await uploadFile(selectedOrganizationLogo, filePath);
-          if (logoUrl) {
-            finalData.organizationInfoLogo = logoUrl;
+        // Step 2: Upload organization logo if provided
+        if (selectedOrganizationLogo) {
+          onProgress?.('Uploading organization logo...');
+          try {
+            const filePath = `campaigns/${tempCampaignId}/organizationLogo/${selectedOrganizationLogo.name}`;
+            const logoUrl = await uploadFile(selectedOrganizationLogo, filePath);
+            if (logoUrl) {
+              finalData.organizationInfoLogo = logoUrl;
+            }
+          } catch (error) {
+            console.error('Error uploading organization logo:', error);
+            onError?.('Failed to upload organization logo');
+            throw error;
           }
-        } catch (error) {
-          console.error('Error uploading organization logo:', error);
-          onError?.('Failed to upload organization logo');
-          throw error;
         }
-      }
 
-      // Step 3: Upload gallery images if selected
-      if (selectedGalleryImages.length > 0) {
-        onProgress?.('Uploading gallery images...');
-        try {
-          const existingGalleryUrls = Array.isArray(finalData.galleryImages) 
-            ? finalData.galleryImages 
-            : [];
-          
-          const uploadedUrls: string[] = [];
-          for (const file of selectedGalleryImages) {
-            const filePath = `campaigns/${tempCampaignId}/galleryImages/${file.name}`;
-            const url = await uploadFile(file, filePath);
-            if (url) uploadedUrls.push(url);
+        // Step 3: Upload gallery images if selected
+        if (selectedGalleryImages.length > 0) {
+          onProgress?.('Uploading gallery images...');
+          try {
+            const existingGalleryUrls = Array.isArray(finalData.galleryImages)
+              ? finalData.galleryImages
+              : [];
+
+            const uploadedUrls: string[] = [];
+            for (const file of selectedGalleryImages) {
+              const filePath = `campaigns/${tempCampaignId}/galleryImages/${file.name}`;
+              const url = await uploadFile(file, filePath);
+              if (url) uploadedUrls.push(url);
+            }
+
+            finalData.galleryImages = [...existingGalleryUrls, ...uploadedUrls];
+            clearGallerySelection();
+          } catch (error) {
+            console.error('Error uploading gallery images:', error);
+            onError?.('Failed to upload gallery images');
+            throw error;
           }
-          
-          finalData.galleryImages = [...existingGalleryUrls, ...uploadedUrls];
-          clearGallerySelection();
-        } catch (error) {
-          console.error('Error uploading gallery images:', error);
-          onError?.('Failed to upload gallery images');
-          throw error;
         }
-      }
 
-      // Step 4: Prepare final campaign data
-      const campaignPayload = {
-        ...finalData,
-        organizationId: organizationId,
-        updatedAt: new Date(),
-      };
-
-      // Step 5: Create or update campaign
-      if (isUpdate && campaignId) {
-        onProgress?.('Updating campaign...');
-        const campaignRef = doc(db, 'campaigns', campaignId);
-        await updateDoc(campaignRef, campaignPayload);
-        return { id: campaignId, ...campaignPayload };
-      } else {
-        onProgress?.('Creating campaign...');
-        const newCampaignPayload = {
-          ...campaignPayload,
-          raised: 0,
-          createdAt: new Date(),
+        // Step 4: Prepare final campaign data
+        const campaignPayload = {
+          ...finalData,
+          organizationId: organizationId,
+          updatedAt: new Date(),
         };
-        const docRef = await addDoc(collection(db, 'campaigns'), newCampaignPayload);
-        return { id: docRef.id, ...newCampaignPayload };
+
+        // Step 5: Create or update campaign
+        if (isUpdate && campaignId) {
+          onProgress?.('Updating campaign...');
+          const campaignRef = doc(db, 'campaigns', campaignId);
+          await updateDoc(campaignRef, campaignPayload);
+          return { id: campaignId, ...campaignPayload };
+        } else {
+          onProgress?.('Creating campaign...');
+          const newCampaignPayload = {
+            ...campaignPayload,
+            raised: 0,
+            createdAt: new Date(),
+          };
+          const docRef = await addDoc(collection(db, 'campaigns'), newCampaignPayload);
+          return { id: docRef.id, ...newCampaignPayload };
+        }
+      } catch (error) {
+        console.error('Error saving campaign:', error);
+        throw error;
       }
-    } catch (error) {
-      console.error('Error saving campaign:', error);
-      throw error;
-    }
-  }, [selectedImage, selectedGalleryImages, uploadFile, clearImageSelection, clearGallerySelection]);
+    },
+    [selectedImage, selectedGalleryImages, uploadFile, clearImageSelection, clearGallerySelection],
+  );
 
   return {
     campaigns,
