@@ -15,7 +15,7 @@ interface UseTableSortReturn<T> {
   handleSort: (key: string) => void;
 }
 
-export function useTableSort<T extends Record<string, unknown>>({
+export function useTableSort<T>({
   data,
   defaultSortKey = null,
   defaultSortDirection = null,
@@ -47,8 +47,10 @@ export function useTableSort<T extends Record<string, unknown>>({
     }
 
     return [...data].sort((a, b) => {
-      let aValue = a[sortKey];
-      let bValue = b[sortKey];
+      const row = a as Record<string, unknown>;
+      const rowB = b as Record<string, unknown>;
+      let aValue: unknown = row[sortKey];
+      let bValue: unknown = rowB[sortKey];
 
       // Handle nested properties (e.g., 'user.name')
       if (sortKey.includes('.')) {
@@ -58,14 +60,14 @@ export function useTableSort<T extends Record<string, unknown>>({
             obj !== null && typeof obj === 'object'
               ? (obj as Record<string, unknown>)[key]
               : undefined,
-          a,
+          row,
         );
         bValue = keys.reduce<unknown>(
           (obj, key) =>
             obj !== null && typeof obj === 'object'
               ? (obj as Record<string, unknown>)[key]
               : undefined,
-          b,
+          rowB,
         );
       }
 

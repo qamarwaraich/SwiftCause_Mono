@@ -1,4 +1,4 @@
-export const formatCurrency = (amountInPence: number): string => {
+export const formatCurrency = (amountInPence: number, _currency: string = 'GBP'): string => {
   const amountInGbp = (amountInPence || 0) / 100;
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
@@ -8,7 +8,7 @@ export const formatCurrency = (amountInPence: number): string => {
   }).format(amountInGbp);
 };
 
-export const formatCurrencyFromMajor = (amountInGbp: number): string => {
+export const formatCurrencyFromMajor = (amountInGbp: number, _currency: string = 'GBP'): string => {
   return new Intl.NumberFormat('en-GB', {
     style: 'currency',
     currency: 'GBP',

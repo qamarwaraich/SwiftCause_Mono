@@ -25,6 +25,7 @@ export default tseslint.config([
     rules: {
       ...reactHooks.configs.recommended.rules,
       "no-console": ["error", { allow: ["warn", "error", "info"] }],
+      "@typescript-eslint/no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
       'import/no-restricted-paths': [
         'error',
         {
