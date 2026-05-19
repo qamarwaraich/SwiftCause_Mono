@@ -6,7 +6,7 @@ import importPlugin from 'eslint-plugin-import'
 
 export default tseslint.config([
   {
-    ignores: ['dist/**', 'node_modules/**', '.next/**', '.next-dev/**'],
+    ignores: ['dist/**', 'node_modules/**', '.next/**', '.next-dev/**', 'coverage/**', 'coverage/'],
   },
   {
     files: ['**/*.{ts,tsx}'],
@@ -24,7 +24,7 @@ export default tseslint.config([
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      "no-console": ["error", { allow: ["warn", "error"] }],
+      "no-console": ["error", { allow: ["warn", "error", "info"] }],
       'import/no-restricted-paths': [
         'error',
         {
