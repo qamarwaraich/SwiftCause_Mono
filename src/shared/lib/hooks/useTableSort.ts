@@ -15,10 +15,10 @@ interface UseTableSortReturn<T> {
   handleSort: (key: string) => void;
 }
 
-export function useTableSort<T extends Record<string, any>>({
+export function useTableSort<T extends Record<string, unknown>>({
   data,
   defaultSortKey = null,
-  defaultSortDirection = null
+  defaultSortDirection = null,
 }: UseTableSortProps<T>): UseTableSortReturn<T> {
   const [sortKey, setSortKey] = useState<string | null>(defaultSortKey);
   const [sortDirection, setSortDirection] = useState<SortDirection>(defaultSortDirection);
@@ -53,8 +53,20 @@ export function useTableSort<T extends Record<string, any>>({
       // Handle nested properties (e.g., 'user.name')
       if (sortKey.includes('.')) {
         const keys = sortKey.split('.');
-        aValue = keys.reduce((obj, key) => obj?.[key], a);
-        bValue = keys.reduce((obj, key) => obj?.[key], b);
+        aValue = keys.reduce<unknown>(
+          (obj, key) =>
+            obj !== null && typeof obj === 'object'
+              ? (obj as Record<string, unknown>)[key]
+              : undefined,
+          a,
+        );
+        bValue = keys.reduce<unknown>(
+          (obj, key) =>
+            obj !== null && typeof obj === 'object'
+              ? (obj as Record<string, unknown>)[key]
+              : undefined,
+          b,
+        );
       }
 
       // Handle null/undefined values
@@ -74,9 +86,24 @@ export function useTableSort<T extends Record<string, any>>({
       }
 
       // Handle dates (including Firestore Timestamps)
-      if (aValue?.seconds || bValue?.seconds || aValue instanceof Date || bValue instanceof Date) {
-        const aTime = aValue?.seconds ? aValue.seconds * 1000 : new Date(aValue).getTime();
-        const bTime = bValue?.seconds ? bValue.seconds * 1000 : new Date(bValue).getTime();
+      const isTimestamp = (v: unknown): v is { seconds: number } =>
+        typeof v === 'object' &&
+        v !== null &&
+        'seconds' in v &&
+        typeof (v as { seconds: unknown }).seconds === 'number';
+
+      if (
+        isTimestamp(aValue) ||
+        isTimestamp(bValue) ||
+        aValue instanceof Date ||
+        bValue instanceof Date
+      ) {
+        const aTime = isTimestamp(aValue)
+          ? aValue.seconds * 1000
+          : new Date(aValue as string | Date).getTime();
+        const bTime = isTimestamp(bValue)
+          ? bValue.seconds * 1000
+          : new Date(bValue as string | Date).getTime();
         const comparison = aTime - bTime;
         return sortDirection === 'asc' ? comparison : -comparison;
       }
@@ -91,6 +118,6 @@ export function useTableSort<T extends Record<string, any>>({
     sortedData,
     sortKey,
     sortDirection,
-    handleSort
+    handleSort,
   };
 }
