@@ -1,7 +1,15 @@
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../shared/ui/card';
 import { Skeleton } from '../../../shared/ui/skeleton';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from 'recharts';
 import { TrendingUp } from 'lucide-react';
 import { formatCurrency as formatGbp } from '../../../shared/lib/currencyFormatter';
 
@@ -18,23 +26,31 @@ interface RevenueGrowthChartProps {
   className?: string;
 }
 
-const CustomTooltip = ({ active, payload, label, formatCurrency }: any) => {
+interface TooltipPayloadEntry {
+  name: string;
+  value: number;
+  color: string;
+}
+
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: TooltipPayloadEntry[];
+  label?: string;
+  formatCurrency: (amount: number) => string;
+}
+
+const CustomTooltip = ({ active, payload, label, formatCurrency }: CustomTooltipProps) => {
   if (active && payload && payload.length) {
     return (
       <div className="bg-white p-3 border border-gray-200 shadow-lg rounded-lg text-sm">
         <p className="font-semibold text-gray-900 mb-2">{label}</p>
-        {payload.map((entry: any, index: number) => (
+        {payload.map((entry: TooltipPayloadEntry, index: number) => (
           <div key={index} className="flex items-center justify-between gap-4 mb-1 last:mb-0">
             <div className="flex items-center gap-2">
-              <div 
-                className="w-3 h-3 rounded-full" 
-                style={{ backgroundColor: entry.color }}
-              />
+              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: entry.color }} />
               <span className="text-gray-600">{entry.name}:</span>
             </div>
-            <span className="font-semibold text-gray-900">
-              {formatCurrency(entry.value)}
-            </span>
+            <span className="font-semibold text-gray-900">{formatCurrency(entry.value)}</span>
           </div>
         ))}
       </div>
@@ -102,23 +118,23 @@ export const RevenueGrowthChart: React.FC<RevenueGrowthChartProps> = ({
               <AreaChart data={data} margin={{ top: 10, right: 5, left: 10, bottom: 0 }}>
                 <defs>
                   <linearGradient id="donationRevenueGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1E3A8A" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#1E3A8A" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#1E3A8A" stopOpacity={0.1} />
+                    <stop offset="95%" stopColor="#1E3A8A" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="totalRevenueGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#166534" stopOpacity={0.15}/>
-                    <stop offset="95%" stopColor="#166534" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#166534" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#166534" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F9FAFB" />
-                <XAxis 
-                  dataKey="month" 
+                <XAxis
+                  dataKey="month"
                   axisLine={false}
                   tickLine={false}
                   tick={{ fill: '#9CA3AF', fontSize: 11 }}
                   interval="preserveStartEnd"
                 />
-                <YAxis 
+                <YAxis
                   tickFormatter={(value) => {
                     const valueInGbp = value / 100;
                     // Compact format for mobile
@@ -154,11 +170,14 @@ export const RevenueGrowthChart: React.FC<RevenueGrowthChartProps> = ({
                 />
               </AreaChart>
             </ResponsiveContainer>
-            
+
             {/* Refined Legend */}
             <div className="flex items-center justify-center gap-4 sm:gap-8 mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-gray-50">
               <div className="flex items-center gap-2">
-                <div className="w-3 h-0.5 bg-blue-800" style={{ borderStyle: 'dashed', borderWidth: '1px 0' }}></div>
+                <div
+                  className="w-3 h-0.5 bg-blue-800"
+                  style={{ borderStyle: 'dashed', borderWidth: '1px 0' }}
+                ></div>
                 <span className="text-xs sm:text-sm text-gray-600 font-medium">Donations</span>
               </div>
               <div className="flex items-center gap-2">
@@ -171,7 +190,9 @@ export const RevenueGrowthChart: React.FC<RevenueGrowthChartProps> = ({
           <div className="text-center py-12 text-gray-500">
             <TrendingUp className="mx-auto h-12 w-12 text-gray-300 mb-4" />
             <p className="text-lg font-medium mb-2 text-gray-700">No Revenue Data</p>
-            <p className="text-sm text-gray-500">Revenue data will appear here once donations are received.</p>
+            <p className="text-sm text-gray-500">
+              Revenue data will appear here once donations are received.
+            </p>
           </div>
         )}
       </CardContent>
