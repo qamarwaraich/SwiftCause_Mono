@@ -158,7 +158,12 @@ const withSuperAdminHandler = (handlerFn) => (req, res) => {
           }),
         );
       }
-      const statusCode = error instanceof HttpError ? error.statusCode : 500;
+      const statusCode =
+        error instanceof HttpError
+          ? error.statusCode
+          : Number.isInteger(error.code)
+            ? error.code
+            : 500;
       return res.status(statusCode).send({ error: error.message || 'Internal server error' });
     }
   });
