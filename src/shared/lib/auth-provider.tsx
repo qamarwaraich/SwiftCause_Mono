@@ -247,12 +247,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     orgData.organizationName ||
                     userData.organizationId;
 
-                  // undefined means no approval_status set (pre-feature orgs) — intentionally allowed through
+                  // approved_kyc_pending and paused allow login (banner + feature-gate).
+                  // Only block statuses with no usable account: pending_review, rejected.
                   const approvalStatus = orgData.approval_status as string | undefined;
+                  const LOGIN_BLOCKED_STATUSES = ['pending_review', 'rejected'];
                   if (
                     userData.role !== 'super_admin' &&
                     approvalStatus &&
-                    approvalStatus !== 'active'
+                    LOGIN_BLOCKED_STATUSES.includes(approvalStatus)
                   ) {
                     handleLogout();
                     setIsLoadingAuth(false);

@@ -167,8 +167,22 @@ describe('AuthProvider – org-status gating on session bootstrap', () => {
     expect(mockSignOut).toHaveBeenCalled();
   });
 
-  it.each(['pending_review', 'approved_kyc_pending', 'paused', 'rejected'])(
-    'blocks session for status: %s',
+  it.each(['pending_review', 'rejected'])('blocks session for status: %s', async (status) => {
+    mockGetDoc
+      .mockResolvedValueOnce(makeUserSnap() as never)
+      .mockResolvedValueOnce(makeOrgSnap(true, { approval_status: status }) as never);
+
+    renderWithAuth();
+    await fireAuthStateChange(makeFbUser());
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session')).toHaveAttribute('data-has-session', 'no');
+    });
+    expect(mockSignOut).toHaveBeenCalled();
+  });
+
+  it.each(['approved_kyc_pending', 'paused'])(
+    'establishes session for status: %s (login allowed, banner+feature-gate handles it)',
     async (status) => {
       mockGetDoc
         .mockResolvedValueOnce(makeUserSnap() as never)
@@ -178,9 +192,9 @@ describe('AuthProvider – org-status gating on session bootstrap', () => {
       await fireAuthStateChange(makeFbUser());
 
       await waitFor(() => {
-        expect(screen.getByTestId('session')).toHaveAttribute('data-has-session', 'no');
+        expect(screen.getByTestId('session')).toHaveAttribute('data-has-session', 'yes');
       });
-      expect(mockSignOut).toHaveBeenCalled();
+      expect(mockSignOut).not.toHaveBeenCalled();
     },
   );
 

@@ -101,8 +101,6 @@ describe('authApi.signIn – org-status gating', () => {
 
   it.each([
     ['pending_review', 'Your organisation is currently under review.'],
-    ['approved_kyc_pending', 'Complete Stripe verification to continue.'],
-    ['paused', 'Your organisation has been temporarily paused. Please contact support.'],
     ['rejected', 'Your organisation application was not approved.'],
   ])('rejects with org/%s and signs out', async (status, expectedMessage) => {
     mockGetDoc
@@ -117,6 +115,19 @@ describe('authApi.signIn – org-status gating', () => {
     });
     expect(mockSignOut).toHaveBeenCalledOnce();
   });
+
+  it.each(['approved_kyc_pending', 'paused'])(
+    'resolves for status: %s (login allowed, banner+feature-gate handles it)',
+    async (status) => {
+      mockGetDoc
+        .mockResolvedValueOnce(makeUserSnap() as never)
+        .mockResolvedValueOnce(makeOrgSnap(true, { approval_status: status }) as never);
+
+      const result = await authApi.signIn('user@org.com', 'pass');
+      expect(result).not.toBeNull();
+      expect(mockSignOut).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects with org/not_found and signs out when org doc is missing', async () => {
     mockGetDoc

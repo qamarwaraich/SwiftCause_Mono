@@ -217,15 +217,15 @@ export const authApi = {
                 'Your organisation could not be found. Please contact support.',
               );
             }
-            // undefined means no approval_status set (pre-feature orgs) — intentionally allowed through
-            if (orgApprovalStatus && orgApprovalStatus !== 'active') {
+            // approved_kyc_pending and paused: allow login — a dashboard banner +
+            // feature-gating handles these states. Only block statuses where the
+            // org has no usable account (pending_review, rejected) or is unknown.
+            const LOGIN_BLOCKED_STATUSES: OrgApprovalStatus[] = ['pending_review', 'rejected'];
+            if (orgApprovalStatus && LOGIN_BLOCKED_STATUSES.includes(orgApprovalStatus)) {
               await signOutBestEffort();
-              const statusMessages: Record<OrgApprovalStatus, string> = {
+              const statusMessages: Partial<Record<OrgApprovalStatus, string>> = {
                 pending_review: 'Your organisation is currently under review.',
-                approved_kyc_pending: 'Complete Stripe verification to continue.',
-                paused: 'Your organisation has been temporarily paused. Please contact support.',
                 rejected: 'Your organisation application was not approved.',
-                active: '',
               };
               throw new AuthError(
                 `org/${orgApprovalStatus}`,
