@@ -200,6 +200,10 @@ const firestoreInstance = {
 
     return {
       doc(id) {
+        if (id === undefined) {
+          autoIdCounter += 1;
+          id = `auto-${autoIdCounter}`;
+        }
         return doc(name, id);
       },
       where(field, op, value) {
@@ -322,6 +326,7 @@ admin.firestore.Timestamp = {
 
 admin.firestore.FieldValue = {
   increment: (amount) => ({ __op: 'increment', amount }),
+  serverTimestamp: () => ({ __type: 'server_timestamp' }),
 };
 
 admin.firestore.FieldPath = {

@@ -46,7 +46,7 @@ export function AdminPageHeader({
       return (
         <div>
           {organizationName && (
-            <p className="text-xs text-slate-500 mb-0.5 font-medium uppercase tracking-wide">
+            <p className="text-xs text-slate-600 mb-0.5 font-semibold uppercase tracking-wide">
               {organizationName}
             </p>
           )}
