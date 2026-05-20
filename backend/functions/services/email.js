@@ -426,6 +426,146 @@ const sendSubscriptionMagicLinkEmail = async ({ to, magicLink, expiresInMinutes 
   });
 };
 
+const sendOrgApprovalEmail = async ({ to, orgName, recipientName, orgId }) => {
+  const safeName =
+    typeof recipientName === 'string' && recipientName.trim() ? recipientName.trim() : 'there';
+  const safeOrgName =
+    typeof orgName === 'string' && orgName.trim() ? orgName.trim() : 'your organisation';
+
+  const subject = 'Your SwiftCause application has been approved';
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    `Great news! Your application for ${safeOrgName} has been approved.`,
+    '',
+    'The next step is completing identity verification (KYC). You will receive further instructions shortly.',
+    '',
+    'Welcome to SwiftCause,',
+    'The SwiftCause Team',
+  ].join('\n');
+
+  const html = buildEmailShell({
+    preheader: `Great news — ${safeOrgName} has been approved on SwiftCause.`,
+    title: 'Application Approved',
+    bodyHtml: `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(safeName)},</p>
+      <p style="margin:0 0 12px;">Great news! Your application for <strong>${escapeHtml(safeOrgName)}</strong> has been approved.</p>
+      <p style="margin:0 0 12px;">The next step is completing identity verification (KYC). You will receive further instructions shortly.</p>
+      <p style="margin:0;">Welcome to SwiftCause,<br/><strong>The SwiftCause Team</strong></p>
+    `,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    categories: ['org-approval'],
+    customArgs: { organizationId: orgId || '' },
+    auditEventType: 'org_approval',
+  });
+};
+
+const sendOrgRejectionEmail = async ({ to, orgName, recipientName, reason, orgId }) => {
+  const safeName =
+    typeof recipientName === 'string' && recipientName.trim() ? recipientName.trim() : 'there';
+  const safeOrgName =
+    typeof orgName === 'string' && orgName.trim() ? orgName.trim() : 'your organisation';
+  const safeReason = typeof reason === 'string' ? reason.trim() : '';
+  const reasonHtml = escapeHtml(safeReason).replace(/\r?\n/g, '<br/>');
+
+  const subject = 'Update on your SwiftCause application';
+  const textLines = [
+    `Hi ${safeName},`,
+    '',
+    `Thank you for applying to SwiftCause. After reviewing your application for ${safeOrgName}, we are unfortunately unable to proceed at this time.`,
+    '',
+  ];
+  if (safeReason) {
+    textLines.push('Reason:', safeReason, '');
+  }
+  textLines.push(
+    'If you have any questions, please contact our support team.',
+    '',
+    'Regards,',
+    'The SwiftCause Team',
+  );
+
+  const html = buildEmailShell({
+    preheader: `An update on your SwiftCause application for ${safeOrgName}.`,
+    title: 'Application Update',
+    bodyHtml: `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(safeName)},</p>
+      <p style="margin:0 0 12px;">Thank you for applying to SwiftCause. After reviewing your application for <strong>${escapeHtml(safeOrgName)}</strong>, we are unfortunately unable to proceed at this time.</p>
+      ${
+        safeReason
+          ? `<p style="margin:0 0 6px;"><strong>Reason</strong></p>
+      <div style="margin:0 0 12px; padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">${reasonHtml}</div>`
+          : ''
+      }
+      <p style="margin:0 0 12px;">If you have any questions, please contact our support team.</p>
+      <p style="margin:0;">Regards,<br/><strong>The SwiftCause Team</strong></p>
+    `,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text: textLines.join('\n'),
+    html,
+    categories: ['org-rejection'],
+    customArgs: { organizationId: orgId || '' },
+    auditEventType: 'org_rejection',
+  });
+};
+
+const sendOrgRequestInfoEmail = async ({ to, orgName, recipientName, message, orgId }) => {
+  const safeName =
+    typeof recipientName === 'string' && recipientName.trim() ? recipientName.trim() : 'there';
+  const safeOrgName =
+    typeof orgName === 'string' && orgName.trim() ? orgName.trim() : 'your organisation';
+  const safeMessage = typeof message === 'string' ? message.trim() : '';
+  const messageHtml = escapeHtml(safeMessage).replace(/\r?\n/g, '<br/>');
+
+  const subject = 'Additional information needed for your SwiftCause application';
+  const text = [
+    `Hi ${safeName},`,
+    '',
+    `Thank you for applying to SwiftCause. We are reviewing your application for ${safeOrgName} and need some additional information before we can proceed.`,
+    '',
+    'Message from our team:',
+    safeMessage,
+    '',
+    'Please reply to this email or contact us with the requested information.',
+    '',
+    'Regards,',
+    'The SwiftCause Team',
+  ].join('\n');
+
+  const html = buildEmailShell({
+    preheader: `We need a little more information about your SwiftCause application for ${safeOrgName}.`,
+    title: 'Additional Information Required',
+    bodyHtml: `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(safeName)},</p>
+      <p style="margin:0 0 12px;">Thank you for applying to SwiftCause. We are reviewing your application for <strong>${escapeHtml(safeOrgName)}</strong> and need some additional information before we can proceed.</p>
+      <p style="margin:0 0 6px;"><strong>Message from our team</strong></p>
+      <div style="margin:0 0 12px; padding:12px; border:1px solid #e5e7eb; border-radius:10px; background:#f9fafb;">${messageHtml}</div>
+      <p style="margin:0 0 12px;">Please reply to this email or contact us with the requested information.</p>
+      <p style="margin:0;">Regards,<br/><strong>The SwiftCause Team</strong></p>
+    `,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    categories: ['org-request-info'],
+    customArgs: { organizationId: orgId || '' },
+    auditEventType: 'org_request_info',
+  });
+};
+
 module.exports = {
   ensureEmailInitialized,
   sendEmail,
@@ -433,4 +573,7 @@ module.exports = {
   sendOrganizationWelcomeEmail,
   sendContactConfirmationEmail,
   sendSubscriptionMagicLinkEmail,
+  sendOrgApprovalEmail,
+  sendOrgRejectionEmail,
+  sendOrgRequestInfoEmail,
 };

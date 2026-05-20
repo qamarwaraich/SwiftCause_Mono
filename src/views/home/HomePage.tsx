@@ -336,7 +336,7 @@ export function HomePage({ onSignup, onNavigate }: HomePageProps) {
               </div>
 
               <h1 className="text-5xl md:text-6xl font-bold text-[#1a2332] leading-[1.1] tracking-tight">
-                Turn any device into a donation point. No hardware required.
+                Register for the SwiftCause Pilot.
               </h1>
 
               <p className="text-lg text-slate-600 leading-relaxed max-w-lg">
