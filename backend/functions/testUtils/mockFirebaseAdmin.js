@@ -89,7 +89,8 @@ const createSnapshot = (collectionName, id, data) => ({
   data: () => clone(data),
 });
 
-const getFieldValue = (data, field) => {
+const getFieldValue = (data, field, docId) => {
+  if (field === '__id__') return docId;
   const parts = field.split('.');
   let actual = data;
   for (const part of parts) {
@@ -132,13 +133,14 @@ const createQuerySnapshot = (docs) => ({
 const firestoreInstance = {
   collection(name) {
     // Build a chainable query object that filters the in-memory store
-    const buildQuery = (collectionName, filters, orderings, limitCount) => ({
+    const buildQuery = (collectionName, filters, orderings, limitCount, afterCursorId) => ({
       where(field, op, value) {
         return buildQuery(
           collectionName,
           [...filters, { field, op, value }],
           orderings,
           limitCount,
+          afterCursorId,
         );
       },
       orderBy(field, direction = 'asc') {
@@ -147,32 +149,44 @@ const firestoreInstance = {
           filters,
           [...orderings, { field, direction }],
           limitCount,
+          afterCursorId,
         );
       },
       limit(n) {
-        return buildQuery(collectionName, filters, orderings, n);
+        return buildQuery(collectionName, filters, orderings, n, afterCursorId);
+      },
+      startAfter(snapshot) {
+        const cursorId = snapshot && snapshot.id ? snapshot.id : snapshot;
+        return buildQuery(collectionName, filters, orderings, limitCount, cursorId);
       },
       async get() {
         const store = getCollectionStore(collectionName);
         let entries = Array.from(store.entries());
 
         for (const { field, op, value } of filters) {
-          entries = entries.filter(([, data]) => {
+          entries = entries.filter(([id, data]) => {
             // Support nested field paths like "metadata.donorEmail"
-            return matchesFilter(getFieldValue(data, field), op, value);
+            return matchesFilter(getFieldValue(data, field, id), op, value);
           });
         }
 
         for (const { field, direction } of orderings) {
           const multiplier = direction === 'desc' ? -1 : 1;
           entries = entries
-            .filter(([, data]) => getFieldValue(data, field) !== undefined)
-            .sort(([, leftData], [, rightData]) => {
-              const left = comparableValue(getFieldValue(leftData, field));
-              const right = comparableValue(getFieldValue(rightData, field));
+            .filter(([id, data]) => getFieldValue(data, field, id) !== undefined)
+            .sort(([leftId, leftData], [rightId, rightData]) => {
+              const left = comparableValue(getFieldValue(leftData, field, leftId));
+              const right = comparableValue(getFieldValue(rightData, field, rightId));
               if (left === right) return 0;
               return left > right ? multiplier : -multiplier;
             });
+        }
+
+        if (afterCursorId != null) {
+          const cursorIdx = entries.findIndex(([id]) => id === afterCursorId);
+          if (cursorIdx !== -1) {
+            entries = entries.slice(cursorIdx + 1);
+          }
         }
 
         if (limitCount != null) {
@@ -308,6 +322,10 @@ admin.firestore.Timestamp = {
 
 admin.firestore.FieldValue = {
   increment: (amount) => ({ __op: 'increment', amount }),
+};
+
+admin.firestore.FieldPath = {
+  documentId: () => '__id__',
 };
 
 admin.__reset = () => {
