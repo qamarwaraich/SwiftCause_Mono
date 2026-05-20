@@ -777,6 +777,8 @@ export function ApprovalsView({
 
   const { showToast } = useToast();
 
+  const isSearching = sidebarSearch.trim().length > 0;
+
   // Auto-select first item visible in the default 'pending' tab when load completes
   useEffect(() => {
     if (!isLoading && selectedId === null) {
@@ -785,6 +787,25 @@ export function ApprovalsView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
+
+  // When search is active, eagerly load all remaining pages so the query runs
+  // over the full dataset rather than only already-loaded pages.
+  // loadMore* are stable react-query callbacks — intentionally omitted from deps.
+  useEffect(() => {
+    if (!isSearching) return;
+    if (pendingHasMore && !pendingFetching) loadMorePending();
+    if (approvedHasMore && !approvedFetching) loadMoreApproved();
+    if (rejectedHasMore && !rejectedFetching) loadMoreRejected();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isSearching,
+    pendingHasMore,
+    approvedHasMore,
+    rejectedHasMore,
+    pendingFetching,
+    approvedFetching,
+    rejectedFetching,
+  ]);
 
   const selectedApplicant =
     [...pendingApplicants, ...rejectedApplicants, ...approvedApplicants].find(
@@ -948,7 +969,6 @@ export function ApprovalsView({
     setSelectedId(firstItem?.id ?? null);
   };
 
-  const isSearching = sidebarSearch.trim().length > 0;
   const showPending = isSearching || statusFilter === 'pending';
   const showInfoRequested = isSearching || statusFilter === 'info_requested';
   const showApproved = isSearching || statusFilter === 'approved';
