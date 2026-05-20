@@ -23,6 +23,24 @@ import {
 import { auth, db } from '../../../shared/lib/firebase';
 import { User } from '../../../entities/user';
 import { SignupCredentials } from '../model';
+import type { OrgApprovalStatus } from '../../../shared/types';
+
+class AuthError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AuthError';
+    this.code = code;
+  }
+}
+
+const signOutBestEffort = async (): Promise<void> => {
+  try {
+    await signOut(auth);
+  } catch {
+    /* revoke token best-effort */
+  }
+};
 
 const getFunctionUrl = (functionName: string) =>
   `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/${functionName}`;
@@ -172,7 +190,7 @@ export const authApi = {
 
         // Fetch organization and check approval status
         if (userData.organizationId) {
-          let orgApprovalStatus: string | undefined;
+          let orgApprovalStatus: OrgApprovalStatus | undefined;
           let orgDocFound = false;
           try {
             const orgDocRef = doc(db, 'organizations', userData.organizationId);
@@ -181,15 +199,11 @@ export const authApi = {
               orgDocFound = true;
               const orgData = orgDocSnap.data();
               userData.organizationName = orgData.name;
-              orgApprovalStatus = orgData.approval_status as string | undefined;
+              orgApprovalStatus = orgData.approval_status as OrgApprovalStatus | undefined;
             }
           } catch (error) {
             if (userData.role !== 'super_admin') {
-              try {
-                await signOut(auth);
-              } catch {
-                /* best effort */
-              }
+              await signOutBestEffort();
               throw error;
             }
             console.error('Error fetching organization during sign in:', error);
@@ -197,34 +211,26 @@ export const authApi = {
 
           if (userData.role !== 'super_admin') {
             if (!orgDocFound) {
-              try {
-                await signOut(auth);
-              } catch {
-                /* best effort */
-              }
-              throw {
-                code: 'org/not_found',
-                message: 'Your organisation could not be found. Please contact support.',
-              };
+              await signOutBestEffort();
+              throw new AuthError(
+                'org/not_found',
+                'Your organisation could not be found. Please contact support.',
+              );
             }
             // undefined means no approval_status set (pre-feature orgs) — intentionally allowed through
             if (orgApprovalStatus && orgApprovalStatus !== 'active') {
-              try {
-                await signOut(auth);
-              } catch {
-                /* best effort */
-              }
-              const statusMessages: Record<string, string> = {
+              await signOutBestEffort();
+              const statusMessages: Record<OrgApprovalStatus, string> = {
                 pending_review: 'Your organisation is currently under review.',
                 approved_kyc_pending: 'Complete Stripe verification to continue.',
                 paused: 'Your organisation has been temporarily paused. Please contact support.',
                 rejected: 'Your organisation application was not approved.',
+                active: '',
               };
-              throw {
-                code: `org/${orgApprovalStatus}`,
-                message:
-                  statusMessages[orgApprovalStatus] ?? 'Your organisation is not currently active.',
-              };
+              throw new AuthError(
+                `org/${orgApprovalStatus}`,
+                statusMessages[orgApprovalStatus] || 'Your organisation is not currently active.',
+              );
             }
           }
         }

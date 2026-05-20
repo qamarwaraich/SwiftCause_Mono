@@ -30,7 +30,8 @@ vi.mock('../../../shared/lib/firebase', () => ({
   db: {},
 }));
 
-// Import after vi.mock calls so the mocks are in place
+// Dynamic import required for ESM mock hoisting — vi.mock calls are hoisted above
+// static imports, so authApi must be imported dynamically to guarantee mocks are active.
 const { authApi } = await import('./authApi');
 
 // ─── helpers ─────────────────────────────────────────────────────────────────

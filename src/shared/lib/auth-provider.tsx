@@ -262,6 +262,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
               } catch (error) {
                 if (userData.role !== 'super_admin') {
                   handleLogout();
+                  setIsLoadingAuth(false);
                   throw error;
                 }
                 console.error('Error fetching organization name:', error);

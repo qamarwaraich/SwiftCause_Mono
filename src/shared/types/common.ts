@@ -97,6 +97,7 @@ export interface Organization {
 }
 
 export interface OrgApplicant extends Organization {
+  id: string;
   legal_name?: string;
   charity_number?: string;
   registered_nation?: RegisteredNation;
