@@ -230,7 +230,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
             const userData = rawUserData as User;
 
-            // Fetch organization name if organizationId exists
+            // Fetch organization, check approval status, and resolve display name
             let organizationName: string | undefined = undefined;
             if (userData.organizationId) {
               try {
@@ -244,6 +244,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     orgData.name ||
                     orgData.organizationName ||
                     userData.organizationId;
+
+                  const approvalStatus = orgData.approval_status as string | undefined;
+                  if (
+                    userData.role !== 'super_admin' &&
+                    approvalStatus &&
+                    approvalStatus !== 'active'
+                  ) {
+                    handleLogout();
+                    setIsLoadingAuth(false);
+                    return;
+                  }
                 }
               } catch (error) {
                 console.error('Error fetching organization name:', error);

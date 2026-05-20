@@ -143,7 +143,12 @@ export interface KioskSession {
   organizationCurrency?: string;
 }
 
-export type OrgApprovalStatus = 'pending_review' | 'approved_kyc_pending' | 'rejected' | 'active';
+export type OrgApprovalStatus =
+  | 'pending_review'
+  | 'approved_kyc_pending'
+  | 'rejected'
+  | 'active'
+  | 'paused';
 
 export type OrgApprovalActionType = 'approve' | 'reject' | 'request_info';
 

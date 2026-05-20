@@ -170,16 +170,38 @@ export const authApi = {
           ...userDocSnap.data(),
         } as User;
 
-        // Fetch organization name if organizationId exists
+        // Fetch organization and check approval status
         if (userData.organizationId) {
+          let orgApprovalStatus: string | undefined;
           try {
             const orgDocRef = doc(db, 'organizations', userData.organizationId);
             const orgDocSnap = await getDoc(orgDocRef);
             if (orgDocSnap.exists()) {
-              userData.organizationName = orgDocSnap.data().name;
+              const orgData = orgDocSnap.data();
+              userData.organizationName = orgData.name;
+              orgApprovalStatus = orgData.approval_status as string | undefined;
             }
           } catch (error) {
-            console.error('Error fetching organization name during sign in:', error);
+            console.error('Error fetching organization during sign in:', error);
+          }
+
+          if (
+            userData.role !== 'super_admin' &&
+            orgApprovalStatus &&
+            orgApprovalStatus !== 'active'
+          ) {
+            await signOut(auth);
+            const statusMessages: Record<string, string> = {
+              pending_review: 'Your organisation is currently under review.',
+              approved_kyc_pending: 'Complete Stripe verification to continue.',
+              paused: 'Your organisation has been temporarily paused. Please contact support.',
+              rejected: 'Your organisation application was not approved.',
+            };
+            throw {
+              code: `org/${orgApprovalStatus}`,
+              message:
+                statusMessages[orgApprovalStatus] ?? 'Your organisation is not currently active.',
+            };
           }
         }
 
