@@ -777,10 +777,11 @@ export function ApprovalsView({
 
   const { showToast } = useToast();
 
-  // Auto-select first pending item when initial load completes
+  // Auto-select first item visible in the default 'pending' tab when load completes
   useEffect(() => {
-    if (!isLoading && selectedId === null && pendingApplicants.length > 0) {
-      setSelectedId(pendingApplicants[0].id);
+    if (!isLoading && selectedId === null) {
+      const firstPending = pendingApplicants.find((a) => !a.info_requested_at);
+      setSelectedId(firstPending?.id ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
@@ -1236,9 +1237,6 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
-                        {pendingHasMore && !isSearching && (
-                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
-                        )}
                       </>
                     )}
 
@@ -1274,10 +1272,13 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
-                        {pendingHasMore && !isSearching && (
-                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
-                        )}
                       </>
+                    )}
+
+                    {/* Sentinel for the shared pending stream — placed after both sections so
+                        it always mounts when more pages exist, even if one subgroup is empty */}
+                    {pendingHasMore && !isSearching && (showPending || showInfoRequested) && (
+                      <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
                     )}
 
                     {/* Approved section */}
