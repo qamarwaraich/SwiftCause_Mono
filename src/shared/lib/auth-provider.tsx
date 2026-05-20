@@ -233,10 +233,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             // Fetch organization, check approval status, and resolve display name
             let organizationName: string | undefined = undefined;
             if (userData.organizationId) {
+              let orgDocFound = false;
               try {
                 const orgDocRef = doc(db, 'organizations', userData.organizationId);
                 const orgDocSnap = await getDoc(orgDocRef);
                 if (orgDocSnap.exists()) {
+                  orgDocFound = true;
                   const orgData = orgDocSnap.data();
                   const settings = orgData.settings as { displayName?: string } | undefined;
                   organizationName =
@@ -257,7 +259,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                   }
                 }
               } catch (error) {
+                if (userData.role !== 'super_admin') {
+                  handleLogout();
+                  throw error;
+                }
                 console.error('Error fetching organization name:', error);
+              }
+
+              if (userData.role !== 'super_admin' && !orgDocFound) {
+                handleLogout();
+                setIsLoadingAuth(false);
+                return;
               }
             }
 

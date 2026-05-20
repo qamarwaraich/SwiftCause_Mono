@@ -173,35 +173,58 @@ export const authApi = {
         // Fetch organization and check approval status
         if (userData.organizationId) {
           let orgApprovalStatus: string | undefined;
+          let orgDocFound = false;
           try {
             const orgDocRef = doc(db, 'organizations', userData.organizationId);
             const orgDocSnap = await getDoc(orgDocRef);
             if (orgDocSnap.exists()) {
+              orgDocFound = true;
               const orgData = orgDocSnap.data();
               userData.organizationName = orgData.name;
               orgApprovalStatus = orgData.approval_status as string | undefined;
             }
           } catch (error) {
+            if (userData.role !== 'super_admin') {
+              try {
+                await signOut(auth);
+              } catch {
+                /* best effort */
+              }
+              throw error;
+            }
             console.error('Error fetching organization during sign in:', error);
           }
 
-          if (
-            userData.role !== 'super_admin' &&
-            orgApprovalStatus &&
-            orgApprovalStatus !== 'active'
-          ) {
-            await signOut(auth);
-            const statusMessages: Record<string, string> = {
-              pending_review: 'Your organisation is currently under review.',
-              approved_kyc_pending: 'Complete Stripe verification to continue.',
-              paused: 'Your organisation has been temporarily paused. Please contact support.',
-              rejected: 'Your organisation application was not approved.',
-            };
-            throw {
-              code: `org/${orgApprovalStatus}`,
-              message:
-                statusMessages[orgApprovalStatus] ?? 'Your organisation is not currently active.',
-            };
+          if (userData.role !== 'super_admin') {
+            if (!orgDocFound) {
+              try {
+                await signOut(auth);
+              } catch {
+                /* best effort */
+              }
+              throw {
+                code: 'org/not_found',
+                message: 'Your organisation could not be found. Please contact support.',
+              };
+            }
+            if (orgApprovalStatus && orgApprovalStatus !== 'active') {
+              try {
+                await signOut(auth);
+              } catch {
+                /* best effort */
+              }
+              const statusMessages: Record<string, string> = {
+                pending_review: 'Your organisation is currently under review.',
+                approved_kyc_pending: 'Complete Stripe verification to continue.',
+                paused: 'Your organisation has been temporarily paused. Please contact support.',
+                rejected: 'Your organisation application was not approved.',
+              };
+              throw {
+                code: `org/${orgApprovalStatus}`,
+                message:
+                  statusMessages[orgApprovalStatus] ?? 'Your organisation is not currently active.',
+              };
+            }
           }
         }
 
