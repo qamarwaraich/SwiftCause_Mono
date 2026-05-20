@@ -113,6 +113,10 @@ export interface OrgApplicant extends Organization {
   rejection_reason?: string;
   rejected_at?: string;
   rejected_by?: string;
+  info_requested_at?: string;
+  info_requested_by?: string;
+  approved_at?: string;
+  approved_by?: string;
 }
 
 export interface AdminSession {

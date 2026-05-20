@@ -58,6 +58,18 @@ export const approvalsApi = {
     })) as OrgApplicant[];
   },
 
+  async fetchApprovedApplicants(): Promise<OrgApplicant[]> {
+    const q = query(
+      collection(db, 'organizations'),
+      where('approval_status', '==', 'approved_kyc_pending'),
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map((docSnapshot) => ({
+      id: docSnapshot.id,
+      ...docSnapshot.data(),
+    })) as OrgApplicant[];
+  },
+
   async approveOrganisation(orgId: string): Promise<void> {
     await callApprovalFunction(FUNCTION_URLS.approveOrganisation, { orgId });
   },

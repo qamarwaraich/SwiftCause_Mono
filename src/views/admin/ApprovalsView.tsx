@@ -14,6 +14,8 @@ import {
   Info,
   Ban,
   ChevronLeft,
+  Search,
+  X,
 } from 'lucide-react';
 import { Screen, AdminSession, Permission, OrgApplicant } from '../../shared/types';
 import type {
@@ -33,10 +35,17 @@ import {
   DialogTitle,
   DialogFooter,
 } from '../../shared/ui/dialog';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { Textarea } from '../../shared/ui/textarea';
+import { Input } from '../../shared/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../shared/ui/select';
 import { approvalsApi } from '../../features/org-approvals';
 import { useToast } from '../../shared/ui/ToastProvider';
 
@@ -149,66 +158,89 @@ function hasEmailWarning(applicant: OrgApplicant): boolean {
   return false;
 }
 
-// ─── FieldIndicator type ─────────────────────────────────────────────────────
+// ─── Validation signal layer ──────────────────────────────────────────────────
+// Purely observational — signals describe data patterns, never advise the reviewer.
 
-type FieldIndicator = { type: 'success' } | { type: 'warning'; tooltip: string };
+type HintSignal = { level: 'info' | 'warning'; message: string };
+
+const sig = {
+  info: (message: string): HintSignal => ({ level: 'info', message }),
+  warn: (message: string): HintSignal => ({ level: 'warning', message }),
+};
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const POSTCODE_REGEX = /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i;
+const CHARITY_NUMBER_REGEX_EW = /^\d{6,7}$/;
+const CHARITY_NUMBER_REGEX_SC = /^SC\d{6}$/i;
+
+const MSG_NOT_PROVIDED = 'Not provided';
+const MSG_EMAIL_FORMAT = 'Format differs from typical email pattern';
+const MSG_PUBLIC_DOMAIN = 'Uses public email domain';
+const MSG_WEBSITE_DOMAIN = 'Domain differs from registered website';
+const MSG_PHONE_FORMAT = 'Format differs from typical pattern';
+const MSG_POSTCODE_FORMAT = 'Format differs from typical UK pattern';
+const MSG_CHARITY_FORMAT = 'Does not match standard UK charity formats';
+
+function capSectionWarnings<K extends string>(
+  hints: Record<K, HintSignal | undefined>,
+  maxWarnings = 2,
+): Record<K, HintSignal | undefined> {
+  let count = 0;
+  const result = {} as Record<K, HintSignal | undefined>;
+  for (const key of Object.keys(hints) as K[]) {
+    const hint = hints[key];
+    if (hint?.level === 'warning' && count >= maxWarnings) {
+      result[key] = undefined;
+    } else {
+      if (hint?.level === 'warning') count++;
+      result[key] = hint;
+    }
+  }
+  return result;
+}
 
 // ─── DataField ────────────────────────────────────────────────────────────────
-// Renders a label/value pair with an optional inline trust signal or warning.
-// Icons are purely decorative (aria-hidden); the warning tooltip is announced
-// via Radix's built-in aria-describedby wiring on the trigger.
 
 function DataField({
   label,
   value,
-  indicator = null,
+  successIndicator = false,
+  hint,
 }: {
   label: string;
   value: string | undefined | null;
-  indicator?: FieldIndicator | null;
+  successIndicator?: boolean;
+  hint?: HintSignal;
 }) {
   return (
     <div>
-      {/* text-slate-500 = #64748B → 4.62:1 on white — passes WCAG AA normal text */}
-      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.07em] text-slate-400">
         {label}
       </p>
       <div className="flex items-center gap-2">
-        <p className="text-base font-medium leading-relaxed text-slate-900">
+        <p className="text-sm font-medium leading-snug text-slate-900">
           {value || <span className="font-normal text-slate-400">—</span>}
         </p>
-
-        {/* Success: small green dot, decorative only */}
-        {indicator?.type === 'success' && value && (
+        {successIndicator && value && !hint && (
           <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
         )}
-
-        {/* Warning: Radix Tooltip wrapping the alert icon.
-            TooltipTrigger renders as <button>, giving keyboard focus for free.
-            aria-label on trigger gives screen readers the warning text directly;
-            the tooltip itself is an additional visual affordance for pointer users. */}
-        {indicator?.type === 'warning' && value && (
-          <Tooltip>
-            <TooltipTrigger
-              className="inline-flex shrink-0 items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-amber-500"
-              aria-label={`Warning: ${indicator.tooltip}`}
-            >
-              <AlertTriangle
-                className="h-4 w-4 text-amber-500"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-            </TooltipTrigger>
-            <TooltipContent
-              side="top"
-              sideOffset={6}
-              className="max-w-[220px] rounded-lg bg-slate-800 px-3 py-2 text-xs font-medium text-white shadow-xl"
-            >
-              {indicator.tooltip}
-            </TooltipContent>
-          </Tooltip>
+        {hint?.level === 'warning' && value && (
+          <AlertTriangle
+            className="h-3.5 w-3.5 shrink-0 text-amber-500"
+            strokeWidth={2}
+            aria-hidden="true"
+          />
         )}
       </div>
+      {hint && (
+        <p
+          className={`mt-0.5 text-[11px] leading-snug ${
+            hint.level === 'warning' ? 'text-amber-600/70' : 'text-slate-400'
+          }`}
+        >
+          {hint.message}
+        </p>
+      )}
     </div>
   );
 }
@@ -231,10 +263,10 @@ function Section({
   return (
     <section aria-labelledby={titleId}>
       {divider && <hr className="border-slate-100" />}
-      <div className={divider ? 'py-6' : 'pb-6'}>
+      <div className={divider ? 'py-4' : 'pb-4'}>
         <h3
           id={titleId}
-          className="mb-5 text-xs font-semibold uppercase tracking-widest text-slate-400"
+          className="mb-3 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-400"
         >
           {title}
         </h3>
@@ -265,52 +297,54 @@ function ApplicantCard({
   return (
     <button
       onClick={onClick}
-      className={`min-h-[44px] w-full border-l-[3px] px-4 py-3.5 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${
+      className={`min-h-[44px] w-full border-l-[3px] px-4 py-3 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${
         isSelected
           ? isRejected
-            ? 'border-l-red-400 bg-red-50/40'
-            : 'border-l-emerald-500 bg-slate-50'
+            ? 'border-l-red-400 bg-[#f8f8f8] shadow-[5px_5px_12px_#d1d5db,-5px_-5px_12px_#ffffff]'
+            : 'border-l-emerald-500 bg-[#f8f8f8] shadow-[5px_5px_12px_#d1d5db,-5px_-5px_12px_#ffffff]'
           : 'border-l-transparent hover:border-l-slate-200 hover:bg-slate-50/70'
       }`}
       aria-pressed={isSelected}
       aria-label={`Review ${displayName}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p
-            className={`truncate text-sm font-semibold ${
-              isSelected ? (isRejected ? 'text-red-700' : 'text-emerald-700') : 'text-slate-800'
-            }`}
-          >
-            {displayName}
-          </p>
-          {applicant.charity_number ? (
-            <p className="mt-0.5 font-mono text-xs text-slate-400">#{applicant.charity_number}</p>
-          ) : (
-            <p className="mt-0.5 text-xs font-medium text-red-500">No charity number</p>
-          )}
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <p
+          className={`truncate text-[15px] leading-snug text-slate-900 ${
+            isSelected ? 'font-bold' : 'font-semibold'
+          }`}
+        >
+          {displayName}
+        </p>
         <ChevronRight
-          className={`mt-0.5 h-4 w-4 shrink-0 transition-colors ${
-            isSelected ? (isRejected ? 'text-red-400' : 'text-emerald-500') : 'text-slate-300'
+          className={`h-4 w-4 shrink-0 transition-colors ${
+            isSelected ? 'text-slate-500' : 'text-slate-300'
           }`}
           strokeWidth={1.5}
           aria-hidden="true"
         />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        {entityLabel && <span className="text-xs text-slate-400">{entityLabel}</span>}
-        {entityLabel && applicant.estimated_monthly_volume_band && (
-          <span className="text-xs text-slate-300" aria-hidden="true">
-            ·
-          </span>
+      <div className="mt-1.5 flex items-center text-xs text-slate-400">
+        {applicant.charity_number && (
+          <>
+            <span className="font-mono">#{applicant.charity_number}</span>
+            {(entityLabel || applicant.createdAt) && (
+              <span className="mx-2 text-slate-200" aria-hidden="true">
+                |
+              </span>
+            )}
+          </>
         )}
-        {applicant.estimated_monthly_volume_band && (
-          <span className="text-xs text-slate-400">
-            {VOLUME_BAND_LABELS[applicant.estimated_monthly_volume_band]}
-          </span>
+        {entityLabel && (
+          <>
+            <span>{entityLabel}</span>
+            {applicant.createdAt && (
+              <span className="mx-2 text-slate-200" aria-hidden="true">
+                |
+              </span>
+            )}
+          </>
         )}
-        <span className="ml-auto text-xs text-slate-400">{formatDate(applicant.createdAt)}</span>
+        {applicant.createdAt && <span>{formatDate(applicant.createdAt)}</span>}
       </div>
     </button>
   );
@@ -334,6 +368,54 @@ function ApplicantDetailPanel({
   const displayName = applicant.legal_name || applicant.name || 'Unnamed Organisation';
   const emailWarning = hasEmailWarning(applicant);
 
+  const emailValue = applicant.contact_work_email ?? '';
+  const phoneValue = applicant.contact_phone ?? '';
+  const postcodeValue = applicant.registered_postcode ?? '';
+  const charityNumberValue = applicant.charity_number ?? '';
+
+  const identitySignals = capSectionWarnings({
+    legalName: !applicant.legal_name && !applicant.name ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    entityType: !applicant.entity_type ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    postcode: !postcodeValue
+      ? sig.info(MSG_NOT_PROVIDED)
+      : !POSTCODE_REGEX.test(postcodeValue)
+        ? sig.warn(MSG_POSTCODE_FORMAT)
+        : undefined,
+    charityNumber: !charityNumberValue
+      ? sig.info(MSG_NOT_PROVIDED)
+      : !CHARITY_NUMBER_REGEX_EW.test(charityNumberValue) &&
+          !CHARITY_NUMBER_REGEX_SC.test(charityNumberValue)
+        ? sig.warn(MSG_CHARITY_FORMAT)
+        : undefined,
+    nation: !applicant.registered_nation ? sig.info(MSG_NOT_PROVIDED) : undefined,
+  });
+
+  const contactSignals = capSectionWarnings({
+    fullName: !applicant.contact_full_name ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    role: !applicant.contact_role ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    email: !emailValue
+      ? sig.info(MSG_NOT_PROVIDED)
+      : !EMAIL_REGEX.test(emailValue)
+        ? sig.warn(MSG_EMAIL_FORMAT)
+        : isFreeEmail(emailValue)
+          ? sig.info(MSG_PUBLIC_DOMAIN)
+          : emailWarning
+            ? sig.warn(MSG_WEBSITE_DOMAIN)
+            : undefined,
+    phone: !phoneValue
+      ? sig.info(MSG_NOT_PROVIDED)
+      : !/^\+?[1-9]\d{7,14}$/.test(phoneValue.replace(/[\s\-()]/g, ''))
+        ? sig.warn(MSG_PHONE_FORMAT)
+        : undefined,
+  });
+
+  const complianceSignals = capSectionWarnings({
+    giftAid: !applicant.gift_aid_registered ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    hmrc: !applicant.hmrc_charity_reference ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    primarySetting: !applicant.primary_setting ? sig.info(MSG_NOT_PROVIDED) : undefined,
+    volumeBand: !applicant.estimated_monthly_volume_band ? sig.info(MSG_NOT_PROVIDED) : undefined,
+  });
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* ── Mobile back button ── */}
@@ -350,20 +432,20 @@ function ApplicantDetailPanel({
       </div>
 
       {/* ── Header ── */}
-      <div className="shrink-0 px-8 pb-0 pt-5">
+      <div className="shrink-0 px-8 pb-0 pt-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-3">
               <Building2
-                className="h-6 w-6 shrink-0 text-slate-400"
+                className="h-5 w-5 shrink-0 text-slate-400"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <h2 className="truncate pb-1 text-3xl font-bold tracking-tight text-slate-900">
+              <h2 className="truncate text-[22px] font-bold tracking-tight text-slate-900">
                 {displayName}
               </h2>
             </div>
-            <div className="mt-2 flex items-center text-sm text-slate-500">
+            <div className="mt-1 flex items-center text-sm text-slate-500">
               {applicant.charity_number && (
                 <>
                   <span className="font-semibold text-slate-700">#{applicant.charity_number}</span>
@@ -385,6 +467,14 @@ function ApplicantDetailPanel({
           </div>
           {applicant.approval_status === 'rejected' ? (
             <Badge className="mt-1 shrink-0 border-red-200 bg-red-50 text-red-700">Rejected</Badge>
+          ) : applicant.approval_status === 'approved_kyc_pending' ? (
+            <Badge className="mt-1 shrink-0 border-emerald-200 bg-emerald-50 text-emerald-700">
+              Approved
+            </Badge>
+          ) : applicant.info_requested_at ? (
+            <Badge className="mt-1 shrink-0 border-blue-200 bg-blue-50 text-blue-700">
+              Info Requested
+            </Badge>
           ) : (
             <Badge className="mt-1 shrink-0 border-amber-200 bg-amber-50 text-amber-700">
               Pending Review
@@ -394,11 +484,15 @@ function ApplicantDetailPanel({
       </div>
 
       {/* ── Scrollable content ── */}
-      <div className="flex-1 overflow-y-auto px-8 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div>
+      <div className="flex-1 overflow-y-auto px-8 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="max-w-2xl">
           <Section title="Identity" titleId="section-identity" divider={false}>
-            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-              <DataField label="Legal Name" value={applicant.legal_name || applicant.name} />
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+              <DataField
+                label="Legal Name"
+                value={applicant.legal_name || applicant.name}
+                hint={identitySignals.legalName}
+              />
               <DataField
                 label="Entity Type"
                 value={
@@ -406,16 +500,19 @@ function ApplicantDetailPanel({
                     ? (ENTITY_TYPE_LABELS[applicant.entity_type] ?? applicant.entity_type)
                     : undefined
                 }
+                hint={identitySignals.entityType}
               />
               <DataField
                 label="Registered Postcode"
                 value={applicant.registered_postcode}
-                indicator={applicant.registered_postcode ? { type: 'success' } : null}
+                successIndicator={!!postcodeValue && !identitySignals.postcode}
+                hint={identitySignals.postcode}
               />
               <DataField
                 label="Charity Number"
                 value={applicant.charity_number}
-                indicator={applicant.charity_number ? { type: 'success' } : null}
+                successIndicator={!!charityNumberValue && !identitySignals.charityNumber}
+                hint={identitySignals.charityNumber}
               />
               <DataField
                 label="Registered Nation"
@@ -425,14 +522,19 @@ function ApplicantDetailPanel({
                       applicant.registered_nation)
                     : undefined
                 }
+                hint={identitySignals.nation}
               />
               {applicant.website && <DataField label="Website" value={applicant.website} />}
             </div>
           </Section>
 
           <Section title="Responsible Person" titleId="section-contact">
-            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-              <DataField label="Full Name" value={applicant.contact_full_name} />
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+              <DataField
+                label="Full Name"
+                value={applicant.contact_full_name}
+                hint={contactSignals.fullName}
+              />
               <DataField
                 label="Role"
                 value={
@@ -440,25 +542,23 @@ function ApplicantDetailPanel({
                     ? (CONTACT_ROLE_LABELS[applicant.contact_role] ?? applicant.contact_role)
                     : undefined
                 }
+                hint={contactSignals.role}
               />
               <DataField
                 label="Work Email"
                 value={applicant.contact_work_email}
-                indicator={
-                  emailWarning
-                    ? {
-                        type: 'warning',
-                        tooltip: 'Domain does not match registered charity website.',
-                      }
-                    : null
-                }
+                hint={contactSignals.email}
               />
-              <DataField label="Phone" value={applicant.contact_phone} />
+              <DataField
+                label="Phone"
+                value={applicant.contact_phone}
+                hint={contactSignals.phone}
+              />
             </div>
           </Section>
 
           <Section title="Compliance & Risk" titleId="section-compliance">
-            <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
               <DataField
                 label="Gift Aid Registered"
                 value={
@@ -467,11 +567,13 @@ function ApplicantDetailPanel({
                       applicant.gift_aid_registered)
                     : undefined
                 }
+                hint={complianceSignals.giftAid}
               />
               <DataField
                 label="HMRC Reference"
                 value={applicant.hmrc_charity_reference ?? undefined}
-                indicator={applicant.hmrc_charity_reference ? { type: 'success' } : null}
+                successIndicator={!!applicant.hmrc_charity_reference}
+                hint={complianceSignals.hmrc}
               />
               <DataField
                 label="Primary Setting"
@@ -481,6 +583,7 @@ function ApplicantDetailPanel({
                       applicant.primary_setting)
                     : undefined
                 }
+                hint={complianceSignals.primarySetting}
               />
               <DataField
                 label="Est. Monthly Volume"
@@ -490,13 +593,14 @@ function ApplicantDetailPanel({
                       applicant.estimated_monthly_volume_band)
                     : undefined
                 }
+                hint={complianceSignals.volumeBand}
               />
             </div>
           </Section>
         </div>
       </div>
 
-      {/* ── Footer: action bar (pending) or rejection reason (rejected) ── */}
+      {/* ── Footer: action bar (pending) or status strip (rejected/approved) ── */}
       {applicant.approval_status === 'rejected' ? (
         <div className="shrink-0 border-t border-red-100 bg-red-50/60 px-6 py-4">
           <div className="flex items-start gap-3">
@@ -511,6 +615,24 @@ function ApplicantDetailPanel({
               </p>
               <p className="mt-1 text-sm leading-relaxed text-red-700">
                 {applicant.rejection_reason || 'No reason recorded.'}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : applicant.approval_status === 'approved_kyc_pending' ? (
+        <div className="shrink-0 border-t border-emerald-100 bg-emerald-50/60 px-6 py-4">
+          <div className="flex items-start gap-3">
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-widest text-emerald-500">
+                Approved — KYC Pending
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-emerald-700">
+                This organisation has been approved. Identity verification is still in progress.
               </p>
             </div>
           </div>
@@ -558,7 +680,7 @@ function ApplicantDetailPanel({
             <Button
               variant="outline"
               onClick={onReject}
-              className="min-h-[36px] gap-2 border-red-200 text-red-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              className="min-h-[36px] gap-2 border !border-red-400 bg-transparent text-red-600 hover:!border-red-500 hover:bg-red-50 hover:text-red-700"
               aria-label={`Reject ${displayName}`}
               aria-keyshortcuts="R"
             >
@@ -592,6 +714,7 @@ export function ApprovalsView({
 }: ApprovalsViewProps) {
   const [applicants, setApplicants] = useState<OrgApplicant[]>([]);
   const [rejectedApplicants, setRejectedApplicants] = useState<OrgApplicant[]>([]);
+  const [approvedApplicants, setApprovedApplicants] = useState<OrgApplicant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -601,6 +724,9 @@ export function ApprovalsView({
   const [requestInfoMessage, setRequestInfoMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [entityTypeFilter, setEntityTypeFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('pending');
 
   const { showToast } = useToast();
 
@@ -608,12 +734,14 @@ export function ApprovalsView({
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [pending, rejected] = await Promise.all([
+      const [pending, rejected, approved] = await Promise.all([
         approvalsApi.fetchPendingApplicants(),
         approvalsApi.fetchRejectedApplicants(),
+        approvalsApi.fetchApprovedApplicants(),
       ]);
       setApplicants(pending);
       setRejectedApplicants(rejected);
+      setApprovedApplicants(approved);
       setSelectedId((prev) => prev ?? pending[0]?.id ?? null);
     } catch {
       setLoadError('Failed to load the applicant queue. Please refresh the page.');
@@ -627,7 +755,9 @@ export function ApprovalsView({
   }, [loadApplicants]);
 
   const selectedApplicant =
-    [...applicants, ...rejectedApplicants].find((a) => a.id === selectedId) ?? null;
+    [...applicants, ...rejectedApplicants, ...approvedApplicants].find(
+      (a) => a.id === selectedId,
+    ) ?? null;
 
   const openApprove = useCallback(() => {
     if (!selectedApplicant) return;
@@ -722,7 +852,15 @@ export function ApprovalsView({
         showToast('Information request sent.', 'success');
       }
 
-      if (pendingAction.type !== 'request_info') {
+      if (pendingAction.type === 'request_info') {
+        setApplicants((prev) =>
+          prev.map((a) =>
+            a.id === pendingAction.orgId
+              ? { ...a, info_requested_at: new Date().toISOString() }
+              : a,
+          ),
+        );
+      } else {
         setApplicants((prev) => {
           const next = prev.filter((a) => a.id !== pendingAction.orgId);
           if (selectedId === pendingAction.orgId) {
@@ -741,6 +879,50 @@ export function ApprovalsView({
       setIsSubmitting(false);
     }
   };
+
+  const matchesSearchAndType = (a: OrgApplicant) => {
+    if (entityTypeFilter !== 'all' && a.entity_type !== entityTypeFilter) return false;
+    const q = sidebarSearch.trim().toLowerCase();
+    if (!q) return true;
+    const name = (a.legal_name || a.name || '').toLowerCase();
+    const charity = (a.charity_number || '').toLowerCase();
+    const email = (a.contact_work_email || '').toLowerCase();
+    return name.includes(q) || charity.includes(q) || email.includes(q);
+  };
+
+  const handleTabChange = (key: string) => {
+    setStatusFilter(key);
+    const firstItem =
+      key === 'pending'
+        ? applicants.filter((a) => !a.info_requested_at).find(matchesSearchAndType)
+        : key === 'info_requested'
+          ? applicants.filter((a) => !!a.info_requested_at).find(matchesSearchAndType)
+          : key === 'approved'
+            ? approvedApplicants.find(matchesSearchAndType)
+            : rejectedApplicants.find(matchesSearchAndType);
+    if (firstItem) setSelectedId(firstItem.id);
+  };
+
+  const isSearching = sidebarSearch.trim().length > 0;
+  const showPending = isSearching || statusFilter === 'pending';
+  const showInfoRequested = isSearching || statusFilter === 'info_requested';
+  const showApproved = isSearching || statusFilter === 'approved';
+  const showRejected = isSearching || statusFilter === 'rejected';
+
+  const filteredPending = showPending
+    ? applicants.filter((a) => !a.info_requested_at).filter(matchesSearchAndType)
+    : [];
+  const filteredInfoRequested = showInfoRequested
+    ? applicants.filter((a) => !!a.info_requested_at).filter(matchesSearchAndType)
+    : [];
+  const filteredApproved = showApproved ? approvedApplicants.filter(matchesSearchAndType) : [];
+  const filteredRejected = showRejected ? rejectedApplicants.filter(matchesSearchAndType) : [];
+
+  const totalVisible =
+    filteredPending.length +
+    filteredInfoRequested.length +
+    filteredApproved.length +
+    filteredRejected.length;
 
   const pendingCount = applicants.length;
   const headerSubtitle =
@@ -811,7 +993,8 @@ export function ApprovalsView({
           {!isLoading &&
             !loadError &&
             applicants.length === 0 &&
-            rejectedApplicants.length === 0 && (
+            rejectedApplicants.length === 0 &&
+            approvedApplicants.length === 0 && (
               <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-8 text-center">
                 <ClipboardCheck
                   className="h-12 w-12 text-slate-300"
@@ -826,108 +1009,319 @@ export function ApprovalsView({
             )}
 
           {/* ── Two-panel layout ── */}
-          {!isLoading && !loadError && (applicants.length > 0 || rejectedApplicants.length > 0) && (
-            <div className="flex h-full w-full overflow-hidden">
-              {/* Queue list */}
-              <aside
-                aria-label="Pending applications"
-                className={`shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 ${
-                  mobileView === 'list' ? 'flex w-full' : 'hidden'
-                }`}
-              >
-                <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {/* Pending Review section */}
-                  {applicants.length > 0 && (
-                    <>
-                      <div className="sticky top-0 z-10 bg-white px-5 py-3">
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
-                            Pending Review
-                          </h2>
-                          <span
-                            className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700"
-                            aria-label={`${pendingCount} pending`}
-                          >
-                            {pendingCount}
-                          </span>
-                        </div>
-                      </div>
-                      <div role="list" aria-label="Pending applications">
-                        {applicants.map((applicant) => (
-                          <div role="listitem" key={applicant.id}>
-                            <ApplicantCard
-                              applicant={applicant}
-                              isSelected={applicant.id === selectedId}
-                              onClick={() => {
-                                setSelectedId(applicant.id);
-                                setMobileView('detail');
-                              }}
-                            />
-                          </div>
+          {!isLoading &&
+            !loadError &&
+            (applicants.length > 0 ||
+              rejectedApplicants.length > 0 ||
+              approvedApplicants.length > 0) && (
+              <div className="flex h-full w-full overflow-hidden">
+                {/* Queue list */}
+                <aside
+                  aria-label="Pending applications"
+                  className={`shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 ${
+                    mobileView === 'list' ? 'flex w-full' : 'hidden'
+                  }`}
+                >
+                  {/* Search + entity type filter */}
+                  <div className="shrink-0 space-y-2 border-b border-slate-100 px-3 py-3">
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <Input
+                        type="search"
+                        placeholder="Search organisations…"
+                        value={sidebarSearch}
+                        onChange={(e) => setSidebarSearch(e.target.value)}
+                        className="h-8 rounded-lg border-slate-200 pl-8 pr-7 text-sm focus:border-slate-400 focus-visible:ring-0 focus-visible:ring-offset-0"
+                        aria-label="Search applications"
+                      />
+                      {sidebarSearch && (
+                        <button
+                          onClick={() => setSidebarSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                          aria-label="Clear search"
+                        >
+                          <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                    <Select value={entityTypeFilter} onValueChange={setEntityTypeFilter}>
+                      <SelectTrigger className="h-8 rounded-lg border-slate-200 text-xs focus:border-slate-400 focus:ring-0 focus:ring-offset-0">
+                        <SelectValue placeholder="All types" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All types</SelectItem>
+                        {Object.entries(ENTITY_TYPE_LABELS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
                         ))}
-                      </div>
-                    </>
-                  )}
-
-                  {/* Rejected section */}
-                  {rejectedApplicants.length > 0 && (
-                    <>
-                      <div
-                        className={`sticky top-0 z-10 bg-white px-5 py-3 ${applicants.length > 0 ? 'border-t border-slate-100' : ''}`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
-                            Rejected
-                          </h2>
-                          <span
-                            className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-600"
-                            aria-label={`${rejectedApplicants.length} rejected`}
-                          >
-                            {rejectedApplicants.length}
-                          </span>
-                        </div>
-                      </div>
-                      <div role="list" aria-label="Rejected applications">
-                        {rejectedApplicants.map((applicant) => (
-                          <div role="listitem" key={applicant.id}>
-                            <ApplicantCard
-                              applicant={applicant}
-                              isSelected={applicant.id === selectedId}
-                              onClick={() => {
-                                setSelectedId(applicant.id);
-                                setMobileView('detail');
-                              }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </aside>
-
-              {/* Detail panel */}
-              <main
-                className={`overflow-hidden bg-white md:flex md:flex-1 md:flex-col ${
-                  mobileView === 'detail' ? 'flex flex-1 flex-col' : 'hidden'
-                }`}
-              >
-                {selectedApplicant ? (
-                  <ApplicantDetailPanel
-                    applicant={selectedApplicant}
-                    onApprove={openApprove}
-                    onReject={openReject}
-                    onRequestInfo={openRequestInfo}
-                    onBack={() => setMobileView('list')}
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-sm text-slate-400">
-                    Select an application to review
+                      </SelectContent>
+                    </Select>
                   </div>
-                )}
-              </main>
-            </div>
-          )}
+
+                  {/* Status tabs */}
+                  {(() => {
+                    const pendingCount = applicants.filter((a) => !a.info_requested_at).length;
+                    const infoCount = applicants.filter((a) => !!a.info_requested_at).length;
+                    const approvedCount = approvedApplicants.length;
+                    const rejectedCount = rejectedApplicants.length;
+
+                    const tabs = [
+                      {
+                        key: 'pending',
+                        label: 'Pending',
+                        count: pendingCount,
+                        activeColor: 'border-amber-500 text-amber-700',
+                        badgeColor: 'bg-amber-100 text-amber-700',
+                      },
+                      {
+                        key: 'info_requested',
+                        label: 'Info',
+                        count: infoCount,
+                        activeColor: 'border-blue-500 text-blue-700',
+                        badgeColor: 'bg-blue-100 text-blue-700',
+                      },
+                      {
+                        key: 'approved',
+                        label: 'Approved',
+                        count: approvedCount,
+                        activeColor: 'border-emerald-500 text-emerald-700',
+                        badgeColor: 'bg-emerald-100 text-emerald-700',
+                      },
+                      {
+                        key: 'rejected',
+                        label: 'Rejected',
+                        count: rejectedCount,
+                        activeColor: 'border-red-500 text-red-700',
+                        badgeColor: 'bg-red-100 text-red-600',
+                      },
+                    ] as const;
+
+                    return (
+                      <div
+                        className="shrink-0 flex border-b border-slate-200"
+                        role="tablist"
+                        aria-label="Filter by status"
+                      >
+                        {tabs.map((tab) => {
+                          const isActive = statusFilter === tab.key;
+                          return (
+                            <button
+                              key={tab.key}
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => handleTabChange(tab.key)}
+                              className={`flex flex-1 flex-col items-center gap-1 border-b-2 px-1 py-2.5 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                                isActive
+                                  ? tab.activeColor
+                                  : 'border-transparent text-slate-500 hover:text-slate-700'
+                              }`}
+                            >
+                              <span className="text-[11px] font-medium leading-none">
+                                {tab.label}
+                              </span>
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none ${isActive ? tab.badgeColor : 'bg-slate-100 text-slate-500'}`}
+                              >
+                                {tab.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
+                  <div className="flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    {/* No results */}
+                    {totalVisible === 0 && (
+                      <div className="flex flex-col items-center justify-center gap-2 px-5 py-10 text-center">
+                        <Search
+                          className="h-8 w-8 text-slate-200"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <p className="text-sm text-slate-400">
+                          No applications match your filters.
+                        </p>
+                        <button
+                          onClick={() => {
+                            setSidebarSearch('');
+                            setEntityTypeFilter('all');
+                          }}
+                          className="mt-1 text-xs font-medium text-emerald-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                        >
+                          Clear filters
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Pending Review section */}
+                    {filteredPending.length > 0 && (
+                      <>
+                        <div className="sticky top-0 z-10 bg-white px-5 py-3">
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                              Pending Review
+                            </h2>
+                            <span
+                              className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700"
+                              aria-label={`${filteredPending.length} pending`}
+                            >
+                              {filteredPending.length}
+                            </span>
+                          </div>
+                        </div>
+                        <div role="list" aria-label="Pending applications">
+                          {filteredPending.map((applicant) => (
+                            <div role="listitem" key={applicant.id}>
+                              <ApplicantCard
+                                applicant={applicant}
+                                isSelected={applicant.id === selectedId}
+                                onClick={() => {
+                                  setSelectedId(applicant.id);
+                                  setMobileView('detail');
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Info Requested section */}
+                    {filteredInfoRequested.length > 0 && (
+                      <>
+                        <div
+                          className={`sticky top-0 z-10 bg-white px-5 py-3 ${filteredPending.length > 0 ? 'border-t border-slate-100' : ''}`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                              Info Requested
+                            </h2>
+                            <span
+                              className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-600"
+                              aria-label={`${filteredInfoRequested.length} info requested`}
+                            >
+                              {filteredInfoRequested.length}
+                            </span>
+                          </div>
+                        </div>
+                        <div role="list" aria-label="Info requested applications">
+                          {filteredInfoRequested.map((applicant) => (
+                            <div role="listitem" key={applicant.id}>
+                              <ApplicantCard
+                                applicant={applicant}
+                                isSelected={applicant.id === selectedId}
+                                onClick={() => {
+                                  setSelectedId(applicant.id);
+                                  setMobileView('detail');
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Approved section */}
+                    {filteredApproved.length > 0 && (
+                      <>
+                        <div
+                          className={`sticky top-0 z-10 bg-white px-5 py-3 ${filteredPending.length > 0 || filteredInfoRequested.length > 0 ? 'border-t border-slate-100' : ''}`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                              Approved
+                            </h2>
+                            <span
+                              className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700"
+                              aria-label={`${filteredApproved.length} approved`}
+                            >
+                              {filteredApproved.length}
+                            </span>
+                          </div>
+                        </div>
+                        <div role="list" aria-label="Approved applications">
+                          {filteredApproved.map((applicant) => (
+                            <div role="listitem" key={applicant.id}>
+                              <ApplicantCard
+                                applicant={applicant}
+                                isSelected={applicant.id === selectedId}
+                                onClick={() => {
+                                  setSelectedId(applicant.id);
+                                  setMobileView('detail');
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Rejected section */}
+                    {filteredRejected.length > 0 && (
+                      <>
+                        <div
+                          className={`sticky top-0 z-10 bg-white px-5 py-3 ${filteredPending.length > 0 || filteredInfoRequested.length > 0 || filteredApproved.length > 0 ? 'border-t border-slate-100' : ''}`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-400">
+                              Rejected
+                            </h2>
+                            <span
+                              className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-600"
+                              aria-label={`${filteredRejected.length} rejected`}
+                            >
+                              {filteredRejected.length}
+                            </span>
+                          </div>
+                        </div>
+                        <div role="list" aria-label="Rejected applications">
+                          {filteredRejected.map((applicant) => (
+                            <div role="listitem" key={applicant.id}>
+                              <ApplicantCard
+                                applicant={applicant}
+                                isSelected={applicant.id === selectedId}
+                                onClick={() => {
+                                  setSelectedId(applicant.id);
+                                  setMobileView('detail');
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </aside>
+
+                {/* Detail panel */}
+                <main
+                  className={`overflow-hidden bg-white md:flex md:flex-1 md:flex-col ${
+                    mobileView === 'detail' ? 'flex flex-1 flex-col' : 'hidden'
+                  }`}
+                >
+                  {selectedApplicant ? (
+                    <ApplicantDetailPanel
+                      applicant={selectedApplicant}
+                      onApprove={openApprove}
+                      onReject={openReject}
+                      onRequestInfo={openRequestInfo}
+                      onBack={() => setMobileView('list')}
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-slate-400">
+                      Select an application to review
+                    </div>
+                  )}
+                </main>
+              </div>
+            )}
         </div>
       </div>
 
