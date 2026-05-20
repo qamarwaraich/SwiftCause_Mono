@@ -247,6 +247,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     orgData.organizationName ||
                     userData.organizationId;
 
+                  // undefined means no approval_status set (pre-feature orgs) — intentionally allowed through
                   const approvalStatus = orgData.approval_status as string | undefined;
                   if (
                     userData.role !== 'super_admin' &&

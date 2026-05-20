@@ -207,6 +207,7 @@ export const authApi = {
                 message: 'Your organisation could not be found. Please contact support.',
               };
             }
+            // undefined means no approval_status set (pre-feature orgs) — intentionally allowed through
             if (orgApprovalStatus && orgApprovalStatus !== 'active') {
               try {
                 await signOut(auth);
