@@ -22,6 +22,11 @@ export default function AdminApprovalsPage() {
     return <Loader />;
   }
 
+  if (currentAdminSession.user.role !== 'super_admin') {
+    router.replace('/admin');
+    return <Loader />;
+  }
+
   return (
     <ApprovalsView
       onNavigate={handleNavigate}

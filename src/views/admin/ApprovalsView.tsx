@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from '../../shared/ui/select';
 import { approvalsApi } from '../../features/org-approvals';
+import { useApprovals } from '../../features/org-approvals/hooks/useApprovals';
 import { useToast } from '../../shared/ui/ToastProvider';
 
 interface ApprovalsViewProps {
@@ -704,6 +705,29 @@ function ApplicantDetailPanel({
   );
 }
 
+// ─── ScrollSentinel ───────────────────────────────────────────────────────────
+
+function ScrollSentinel({ onVisible, loading }: { onVisible: () => void; loading: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && !loading) onVisible();
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onVisible, loading]);
+  return (
+    <div ref={ref} className="flex h-8 items-center justify-center" aria-hidden="true">
+      {loading && <Loader2 className="h-4 w-4 animate-spin text-slate-300" strokeWidth={1.5} />}
+    </div>
+  );
+}
+
 // ─── ApprovalsView ────────────────────────────────────────────────────────────
 
 export function ApprovalsView({
@@ -712,11 +736,34 @@ export function ApprovalsView({
   userSession,
   hasPermission,
 }: ApprovalsViewProps) {
-  const [applicants, setApplicants] = useState<OrgApplicant[]>([]);
-  const [rejectedApplicants, setRejectedApplicants] = useState<OrgApplicant[]>([]);
-  const [approvedApplicants, setApprovedApplicants] = useState<OrgApplicant[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    pendingApplicants,
+    pendingLoading,
+    pendingFetching,
+    pendingError,
+    pendingHasMore,
+    loadMorePending,
+    approvedApplicants,
+    approvedLoading,
+    approvedFetching,
+    approvedError,
+    approvedHasMore,
+    loadMoreApproved,
+    rejectedApplicants,
+    rejectedLoading,
+    rejectedFetching,
+    rejectedError,
+    rejectedHasMore,
+    loadMoreRejected,
+    optimisticallyApprove,
+    optimisticallyReject,
+    optimisticallyRequestInfo,
+    invalidateAll,
+  } = useApprovals();
+
+  const isLoading = pendingLoading || approvedLoading || rejectedLoading;
+  const loadError = pendingError || approvedError || rejectedError;
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -730,32 +777,16 @@ export function ApprovalsView({
 
   const { showToast } = useToast();
 
-  const loadApplicants = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const [pending, rejected, approved] = await Promise.all([
-        approvalsApi.fetchPendingApplicants(),
-        approvalsApi.fetchRejectedApplicants(),
-        approvalsApi.fetchApprovedApplicants(),
-      ]);
-      setApplicants(pending);
-      setRejectedApplicants(rejected);
-      setApprovedApplicants(approved);
-      setSelectedId((prev) => prev ?? pending[0]?.id ?? null);
-    } catch {
-      setLoadError('Failed to load the applicant queue. Please refresh the page.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
+  // Auto-select first pending item when initial load completes
   useEffect(() => {
-    loadApplicants();
-  }, [loadApplicants]);
+    if (!isLoading && selectedId === null && pendingApplicants.length > 0) {
+      setSelectedId(pendingApplicants[0].id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading]);
 
   const selectedApplicant =
-    [...applicants, ...rejectedApplicants, ...approvedApplicants].find(
+    [...pendingApplicants, ...rejectedApplicants, ...approvedApplicants].find(
       (a) => a.id === selectedId,
     ) ?? null;
 
@@ -797,6 +828,11 @@ export function ApprovalsView({
   // Disabled when a dialog is open or no applicant is selected.
   useEffect(() => {
     if (!selectedApplicant || pendingAction) return;
+    if (
+      selectedApplicant.approval_status === 'rejected' ||
+      selectedApplicant.approval_status === 'approved_kyc_pending'
+    )
+      return;
     const handler = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -853,24 +889,32 @@ export function ApprovalsView({
       }
 
       if (pendingAction.type === 'request_info') {
-        setApplicants((prev) =>
-          prev.map((a) =>
-            a.id === pendingAction.orgId
-              ? { ...a, info_requested_at: new Date().toISOString() }
-              : a,
-          ),
-        );
+        optimisticallyRequestInfo(pendingAction.orgId);
       } else {
-        setApplicants((prev) => {
-          const next = prev.filter((a) => a.id !== pendingAction.orgId);
-          if (selectedId === pendingAction.orgId) {
-            setSelectedId(next[0]?.id ?? null);
+        // Find next sibling before mutating cache
+        const activeList =
+          statusFilter === 'info_requested'
+            ? pendingApplicants.filter((a) => !!a.info_requested_at)
+            : pendingApplicants.filter((a) => !a.info_requested_at);
+        const filteredActive = activeList.filter(matchesSearchAndType);
+        const currentIdx = filteredActive.findIndex((a) => a.id === pendingAction.orgId);
+        const nextSelected =
+          filteredActive[currentIdx + 1]?.id ?? filteredActive[currentIdx - 1]?.id ?? null;
+
+        if (selectedApplicant) {
+          if (pendingAction.type === 'approve') {
+            optimisticallyApprove(selectedApplicant);
+          } else {
+            optimisticallyReject(selectedApplicant, rejectReason.trim());
           }
-          return next;
-        });
+        }
+        if (selectedId === pendingAction.orgId) {
+          setSelectedId(nextSelected);
+        }
       }
 
       closeDialog();
+      invalidateAll();
     } catch (error: unknown) {
       const message =
         error instanceof Error ? error.message : 'Something went wrong. Please try again.';
@@ -894,13 +938,13 @@ export function ApprovalsView({
     setStatusFilter(key);
     const firstItem =
       key === 'pending'
-        ? applicants.filter((a) => !a.info_requested_at).find(matchesSearchAndType)
+        ? pendingApplicants.filter((a) => !a.info_requested_at).find(matchesSearchAndType)
         : key === 'info_requested'
-          ? applicants.filter((a) => !!a.info_requested_at).find(matchesSearchAndType)
+          ? pendingApplicants.filter((a) => !!a.info_requested_at).find(matchesSearchAndType)
           : key === 'approved'
             ? approvedApplicants.find(matchesSearchAndType)
             : rejectedApplicants.find(matchesSearchAndType);
-    if (firstItem) setSelectedId(firstItem.id);
+    setSelectedId(firstItem?.id ?? null);
   };
 
   const isSearching = sidebarSearch.trim().length > 0;
@@ -910,10 +954,10 @@ export function ApprovalsView({
   const showRejected = isSearching || statusFilter === 'rejected';
 
   const filteredPending = showPending
-    ? applicants.filter((a) => !a.info_requested_at).filter(matchesSearchAndType)
+    ? pendingApplicants.filter((a) => !a.info_requested_at).filter(matchesSearchAndType)
     : [];
   const filteredInfoRequested = showInfoRequested
-    ? applicants.filter((a) => !!a.info_requested_at).filter(matchesSearchAndType)
+    ? pendingApplicants.filter((a) => !!a.info_requested_at).filter(matchesSearchAndType)
     : [];
   const filteredApproved = showApproved ? approvedApplicants.filter(matchesSearchAndType) : [];
   const filteredRejected = showRejected ? rejectedApplicants.filter(matchesSearchAndType) : [];
@@ -924,7 +968,7 @@ export function ApprovalsView({
     filteredApproved.length +
     filteredRejected.length;
 
-  const pendingCount = applicants.length;
+  const pendingCount = pendingApplicants.filter((a) => !a.info_requested_at).length;
   const headerSubtitle =
     !isLoading && !loadError
       ? pendingCount === 1
@@ -983,7 +1027,7 @@ export function ApprovalsView({
                 aria-hidden="true"
               />
               <p className="text-sm text-slate-600">{loadError}</p>
-              <Button variant="outline" onClick={loadApplicants} className="mt-2">
+              <Button variant="outline" onClick={invalidateAll} className="mt-2">
                 Retry
               </Button>
             </div>
@@ -992,7 +1036,7 @@ export function ApprovalsView({
           {/* Empty */}
           {!isLoading &&
             !loadError &&
-            applicants.length === 0 &&
+            pendingApplicants.length === 0 &&
             rejectedApplicants.length === 0 &&
             approvedApplicants.length === 0 && (
               <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-8 text-center">
@@ -1011,7 +1055,7 @@ export function ApprovalsView({
           {/* ── Two-panel layout ── */}
           {!isLoading &&
             !loadError &&
-            (applicants.length > 0 ||
+            (pendingApplicants.length > 0 ||
               rejectedApplicants.length > 0 ||
               approvedApplicants.length > 0) && (
               <div className="flex h-full w-full overflow-hidden">
@@ -1065,8 +1109,10 @@ export function ApprovalsView({
 
                   {/* Status tabs */}
                   {(() => {
-                    const pendingCount = applicants.filter((a) => !a.info_requested_at).length;
-                    const infoCount = applicants.filter((a) => !!a.info_requested_at).length;
+                    const pendingCount = pendingApplicants.filter(
+                      (a) => !a.info_requested_at,
+                    ).length;
+                    const infoCount = pendingApplicants.filter((a) => !!a.info_requested_at).length;
                     const approvedCount = approvedApplicants.length;
                     const rejectedCount = rejectedApplicants.length;
 
@@ -1190,6 +1236,9 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
+                        {pendingHasMore && !isSearching && (
+                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
+                        )}
                       </>
                     )}
 
@@ -1225,6 +1274,9 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
+                        {pendingHasMore && !isSearching && (
+                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
+                        )}
                       </>
                     )}
 
@@ -1260,6 +1312,9 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
+                        {approvedHasMore && !isSearching && (
+                          <ScrollSentinel onVisible={loadMoreApproved} loading={approvedFetching} />
+                        )}
                       </>
                     )}
 
@@ -1295,6 +1350,9 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
+                        {rejectedHasMore && !isSearching && (
+                          <ScrollSentinel onVisible={loadMoreRejected} loading={rejectedFetching} />
+                        )}
                       </>
                     )}
                   </div>
