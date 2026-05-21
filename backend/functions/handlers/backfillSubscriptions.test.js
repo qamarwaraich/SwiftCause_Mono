@@ -6,7 +6,7 @@ jest.mock('../middleware/auth', () => ({
 
 const admin = require('firebase-admin');
 const { verifyAuth } = require('../middleware/auth');
-const { backfillSubscriptionCanonicalFields } = require('./backfillSubscriptions');
+const { backfillSubscriptionCanonicalFields, BATCH_SIZE } = require('./backfillSubscriptions');
 
 const SYSTEM_ADMIN_UID = 'uid_system_admin';
 
@@ -150,10 +150,9 @@ describe('backfillSubscriptionCanonicalFields', () => {
   it('paginates across more than one batch', async () => {
     await seedUser(SYSTEM_ADMIN_UID, { permissions: ['system_admin'] });
 
-    // Seed BATCH_SIZE + 1 documents (BATCH_SIZE is 400 in the handler).
-    // We use a smaller number here by seeding just enough to verify pagination
-    // without exceeding test-memory limits. The cursor logic is the same.
-    const COUNT = 5;
+    // Seed BATCH_SIZE + 1 docs so the handler must issue a second page query,
+    // exercising the startAfter cursor path.
+    const COUNT = BATCH_SIZE + 1;
     for (let i = 0; i < COUNT; i++) {
       await seedSubscription(`sub_page_${String(i).padStart(4, '0')}`, {
         metadata: { donorEmail: `donor${i}@example.com` },

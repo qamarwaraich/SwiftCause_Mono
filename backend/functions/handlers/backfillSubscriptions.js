@@ -146,4 +146,4 @@ const _run = async (req, res) => {
   }
 };
 
-module.exports = { backfillSubscriptionCanonicalFields };
+module.exports = { backfillSubscriptionCanonicalFields, BATCH_SIZE };
