@@ -24,6 +24,7 @@ import { auth, db } from '../../../shared/lib/firebase';
 import { User } from '../../../entities/user';
 import { SignupCredentials } from '../model';
 import type { OrgApprovalStatus } from '../../../shared/types';
+import { LOGIN_BLOCKED_STATUSES } from '../../../shared/types';
 
 class AuthError extends Error {
   readonly code: string;
@@ -220,7 +221,6 @@ export const authApi = {
             // approved_kyc_pending and paused: allow login — a dashboard banner +
             // feature-gating handles these states. Only block statuses where the
             // org has no usable account (pending_review, rejected) or is unknown.
-            const LOGIN_BLOCKED_STATUSES: OrgApprovalStatus[] = ['pending_review', 'rejected'];
             if (orgApprovalStatus && LOGIN_BLOCKED_STATUSES.includes(orgApprovalStatus)) {
               await signOutBestEffort();
               const statusMessages: Partial<Record<OrgApprovalStatus, string>> = {

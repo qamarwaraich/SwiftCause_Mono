@@ -10,6 +10,8 @@ import {
   AdminSession,
   SignupFormData,
   Permission,
+  OrgApprovalStatus,
+  LOGIN_BLOCKED_STATUSES,
 } from '@/shared/types';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
@@ -249,8 +251,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
                   // approved_kyc_pending and paused allow login (banner + feature-gate).
                   // Only block statuses with no usable account: pending_review, rejected.
-                  const approvalStatus = orgData.approval_status as string | undefined;
-                  const LOGIN_BLOCKED_STATUSES = ['pending_review', 'rejected'];
+                  const approvalStatus = orgData.approval_status as OrgApprovalStatus | undefined;
                   if (
                     userData.role !== 'super_admin' &&
                     approvalStatus &&

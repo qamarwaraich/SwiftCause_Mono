@@ -151,6 +151,10 @@ export type OrgApprovalStatus =
   | 'active'
   | 'paused';
 
+// Statuses that block login entirely. approved_kyc_pending and paused allow
+// login — a dashboard banner + feature-gate handles those states instead.
+export const LOGIN_BLOCKED_STATUSES: OrgApprovalStatus[] = ['pending_review', 'rejected'];
+
 export type OrgApprovalActionType = 'approve' | 'reject' | 'request_info';
 
 export interface OrgAuditEntry {

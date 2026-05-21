@@ -785,6 +785,9 @@ export function ApprovalsView({
       const firstPending = pendingApplicants.find((a) => !a.info_requested_at);
       setSelectedId(firstPending?.id ?? null);
     }
+
+    // selectedId and pendingApplicants intentionally omitted — effect must only
+    // fire on the initial load transition, not re-run on every data change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
 

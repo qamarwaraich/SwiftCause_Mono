@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
 import React from 'react';
 import type { OrgApplicant } from '@/shared/types';
 
@@ -222,5 +222,23 @@ describe('ApprovalsView – pending stream pagination sentinel', () => {
     expect(within(pendingList).getAllByText(/Org pure-pending/).length).toBeGreaterThan(0);
     // info-req item is NOT visible in the pending tab list
     expect(within(pendingList).queryByText(/Org info-req/)).not.toBeInTheDocument();
+  });
+
+  it('calls loadMorePending when search starts and pendingHasMore is true', () => {
+    const loadMorePending = vi.fn();
+    mockUseApprovals.mockReturnValue(
+      defaultApprovals({
+        pendingApplicants: [makeApplicant('a')],
+        pendingHasMore: true,
+        loadMorePending,
+      }),
+    );
+
+    renderView();
+
+    const searchInput = screen.getByRole('searchbox');
+    fireEvent.change(searchInput, { target: { value: 'test' } });
+
+    expect(loadMorePending).toHaveBeenCalled();
   });
 });
