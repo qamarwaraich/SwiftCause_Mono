@@ -10,6 +10,8 @@ import {
   AdminSession,
   SignupFormData,
   Permission,
+  OrgApprovalStatus,
+  LOGIN_BLOCKED_STATUSES,
 } from '@/shared/types';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
@@ -230,13 +232,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
             const userData = rawUserData as User;
 
-            // Fetch organization name if organizationId exists
+            // Fetch organization, check approval status, and resolve display name
             let organizationName: string | undefined = undefined;
             if (userData.organizationId) {
+              let orgDocFound = false;
               try {
                 const orgDocRef = doc(db, 'organizations', userData.organizationId);
                 const orgDocSnap = await getDoc(orgDocRef);
                 if (orgDocSnap.exists()) {
+                  orgDocFound = true;
                   const orgData = orgDocSnap.data();
                   const settings = orgData.settings as { displayName?: string } | undefined;
                   organizationName =
@@ -244,9 +248,33 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     orgData.name ||
                     orgData.organizationName ||
                     userData.organizationId;
+
+                  // approved_kyc_pending and paused allow login (banner + feature-gate).
+                  // Only block statuses with no usable account: pending_review, rejected.
+                  const approvalStatus = orgData.approval_status as OrgApprovalStatus | undefined;
+                  if (
+                    userData.role !== 'super_admin' &&
+                    approvalStatus &&
+                    LOGIN_BLOCKED_STATUSES.includes(approvalStatus)
+                  ) {
+                    handleLogout();
+                    setIsLoadingAuth(false);
+                    return;
+                  }
                 }
               } catch (error) {
+                if (userData.role !== 'super_admin') {
+                  handleLogout();
+                  setIsLoadingAuth(false);
+                  throw error;
+                }
                 console.error('Error fetching organization name:', error);
+              }
+
+              if (userData.role !== 'super_admin' && !orgDocFound) {
+                handleLogout();
+                setIsLoadingAuth(false);
+                return;
               }
             }
 

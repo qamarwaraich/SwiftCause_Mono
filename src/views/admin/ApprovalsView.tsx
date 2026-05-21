@@ -298,7 +298,7 @@ function ApplicantCard({
   return (
     <button
       onClick={onClick}
-      className={`min-h-[44px] w-full border-l-[3px] px-4 py-3 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${
+      className={`min-h-11 w-full border-l-[3px] px-4 py-3 text-left transition-all duration-150 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-inset ${
         isSelected
           ? isRejected
             ? 'border-l-red-400 bg-[#f8f8f8] shadow-[5px_5px_12px_#d1d5db,-5px_-5px_12px_#ffffff]'
@@ -670,7 +670,7 @@ function ApplicantDetailPanel({
             <Button
               variant="outline"
               onClick={onRequestInfo}
-              className="min-h-[36px] gap-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-700"
+              className="min-h-9 gap-2 border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-700"
               aria-label={`Request more information from ${displayName}`}
               aria-keyshortcuts="I"
             >
@@ -681,7 +681,7 @@ function ApplicantDetailPanel({
             <Button
               variant="outline"
               onClick={onReject}
-              className="min-h-[36px] gap-2 border !border-red-400 bg-transparent text-red-600 hover:!border-red-500 hover:bg-red-50 hover:text-red-700"
+              className="min-h-9 gap-2 border border-red-400! bg-transparent text-red-600 hover:border-red-500! hover:bg-red-50 hover:text-red-700"
               aria-label={`Reject ${displayName}`}
               aria-keyshortcuts="R"
             >
@@ -691,7 +691,7 @@ function ApplicantDetailPanel({
 
             <Button
               onClick={onApprove}
-              className="min-h-[36px] gap-2 bg-emerald-800 text-white hover:bg-emerald-900 focus-visible:outline-emerald-900"
+              className="min-h-9 gap-2 bg-emerald-800 text-white hover:bg-emerald-900 focus-visible:outline-emerald-900"
               aria-label={`Approve ${displayName}`}
               aria-keyshortcuts="A"
             >
@@ -777,13 +777,38 @@ export function ApprovalsView({
 
   const { showToast } = useToast();
 
-  // Auto-select first pending item when initial load completes
+  const isSearching = sidebarSearch.trim().length > 0;
+
+  // Auto-select first item visible in the default 'pending' tab when load completes
   useEffect(() => {
-    if (!isLoading && selectedId === null && pendingApplicants.length > 0) {
-      setSelectedId(pendingApplicants[0].id);
+    if (!isLoading && selectedId === null) {
+      const firstPending = pendingApplicants.find((a) => !a.info_requested_at);
+      setSelectedId(firstPending?.id ?? null);
     }
+
+    // selectedId and pendingApplicants intentionally omitted — effect must only
+    // fire on the initial load transition, not re-run on every data change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading]);
+
+  // When search is active, eagerly load all remaining pages so the query runs
+  // over the full dataset rather than only already-loaded pages.
+  // loadMore* are stable react-query callbacks — intentionally omitted from deps.
+  useEffect(() => {
+    if (!isSearching) return;
+    if (pendingHasMore && !pendingFetching) loadMorePending();
+    if (approvedHasMore && !approvedFetching) loadMoreApproved();
+    if (rejectedHasMore && !rejectedFetching) loadMoreRejected();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isSearching,
+    pendingHasMore,
+    approvedHasMore,
+    rejectedHasMore,
+    pendingFetching,
+    approvedFetching,
+    rejectedFetching,
+  ]);
 
   const selectedApplicant =
     [...pendingApplicants, ...rejectedApplicants, ...approvedApplicants].find(
@@ -947,7 +972,6 @@ export function ApprovalsView({
     setSelectedId(firstItem?.id ?? null);
   };
 
-  const isSearching = sidebarSearch.trim().length > 0;
   const showPending = isSearching || statusFilter === 'pending';
   const showInfoRequested = isSearching || statusFilter === 'info_requested';
   const showApproved = isSearching || statusFilter === 'approved';
@@ -1085,7 +1109,7 @@ export function ApprovalsView({
                       {sidebarSearch && (
                         <button
                           onClick={() => setSidebarSearch('')}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-emerald-600"
                           aria-label="Clear search"
                         >
                           <X className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
@@ -1161,7 +1185,7 @@ export function ApprovalsView({
                               role="tab"
                               aria-selected={isActive}
                               onClick={() => handleTabChange(tab.key)}
-                              className={`flex flex-1 flex-col items-center gap-1 border-b-2 px-1 py-2.5 text-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+                              className={`flex flex-1 flex-col items-center gap-1 border-b-2 px-1 py-2.5 text-center transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                                 isActive
                                   ? tab.activeColor
                                   : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -1199,7 +1223,7 @@ export function ApprovalsView({
                             setSidebarSearch('');
                             setEntityTypeFilter('all');
                           }}
-                          className="mt-1 text-xs font-medium text-emerald-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600"
+                          className="mt-1 text-xs font-medium text-emerald-700 hover:underline focus-visible:ring-2 focus-visible:ring-emerald-600"
                         >
                           Clear filters
                         </button>
@@ -1236,9 +1260,6 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
-                        {pendingHasMore && !isSearching && (
-                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
-                        )}
                       </>
                     )}
 
@@ -1274,10 +1295,13 @@ export function ApprovalsView({
                             </div>
                           ))}
                         </div>
-                        {pendingHasMore && !isSearching && (
-                          <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
-                        )}
                       </>
+                    )}
+
+                    {/* Sentinel for the shared pending stream — placed after both sections so
+                        it always mounts when more pages exist, even if one subgroup is empty */}
+                    {pendingHasMore && !isSearching && (showPending || showInfoRequested) && (
+                      <ScrollSentinel onVisible={loadMorePending} loading={pendingFetching} />
                     )}
 
                     {/* Approved section */}
