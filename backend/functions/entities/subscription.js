@@ -124,7 +124,6 @@ const createSubscriptionDoc = async (subscriptionData) => {
     updatedAt: now,
     metadata: {
       ...metadata,
-      donorEmailNormalized,
     },
   });
 

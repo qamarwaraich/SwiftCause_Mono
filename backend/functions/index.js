@@ -77,6 +77,7 @@ const { completeEmailVerification } = require('./handlers/verification');
 const { logAuthEvent } = require('./handlers/auth');
 const { createConnectionToken } = require('./handlers/terminal');
 const { updateOrganizationSettings } = require('./handlers/organizationSettings');
+const { backfillSubscriptionCanonicalFields } = require('./handlers/backfillSubscriptions');
 const {
   approveOrganisation,
   rejectOrganisation,
@@ -233,6 +234,9 @@ exports.adminQueueDeviceCommand = functions.https.onRequest(adminQueueDeviceComm
 exports.adminListDeviceCommands = functions.https.onRequest(adminListDeviceCommands);
 exports.adminListDeviceEvents = functions.https.onRequest(adminListDeviceEvents);
 exports.updateOrganizationSettings = functions.https.onRequest(updateOrganizationSettings);
+exports.backfillSubscriptionCanonicalFields = functions.https.onRequest(
+  backfillSubscriptionCanonicalFields,
+);
 exports.approveOrganisation = onRequest(
   { secrets: [sendgridApiKey, sendgridFromEmail, sendgridFromName] },
   approveOrganisation,
