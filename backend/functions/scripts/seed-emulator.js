@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 
-// Must be set before firebase-admin is required
+// Must be set before firebase-admin is required.
+// Ports must match backend/firebase.json emulator config — update here if they change there.
 process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8081';
 process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
 
 const admin = require('firebase-admin');
 const http = require('http');
 
-admin.initializeApp({ projectId: 'swiftcause-app' });
+admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'swiftcause-app' });
 const db = admin.firestore();
 const auth = admin.auth();
 
@@ -156,7 +157,7 @@ async function seed() {
     marketing_consent_at: null,
     marketing_policy_version_hash: null,
     stripe: {
-      accountId: 'acct_seed_test_001',
+      accountId: 'acct_1RbHd9QKGKb5ypYF',
       chargesEnabled: true,
       payoutsEnabled: true,
     },
