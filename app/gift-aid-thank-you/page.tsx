@@ -59,7 +59,6 @@ export default function GiftAidThankYouPage() {
     if (stored) {
       const parsed = JSON.parse(stored) as ThankYouData;
       setData(parsed);
-      sessionStorage.removeItem('giftAidThankYou');
       if (parsed.donorEmail) {
         setEmail(parsed.donorEmail);
         setShowEmailForm(true);
