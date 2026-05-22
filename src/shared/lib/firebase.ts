@@ -51,7 +51,7 @@ const connectFirebaseEmulators = () => {
     return;
   }
 
-  if (functionsOnly) {
+  if (functionsOnly && !fullEmulator) {
     // Auth and Firestore go to production; only functions run locally.
     connectFunctionsEmulator(
       functions,

@@ -3,8 +3,12 @@
 
 // Must be set before firebase-admin is required.
 // Ports must match backend/firebase.json emulator config — update here if they change there.
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8081';
-process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
+const EMULATOR_HOST = '127.0.0.1';
+const AUTH_EMULATOR_PORT = 9099;
+const FIRESTORE_EMULATOR_PORT = 8081;
+
+process.env.FIRESTORE_EMULATOR_HOST = `${EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}`;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = `${EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`;
 
 const admin = require('firebase-admin');
 const http = require('http');
@@ -70,8 +74,8 @@ function createAuthUserViaRest() {
       returnSecureToken: true,
     });
     const options = {
-      hostname: '127.0.0.1',
-      port: 9099,
+      hostname: EMULATOR_HOST,
+      port: AUTH_EMULATOR_PORT,
       path: '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key',
       method: 'POST',
       headers: {
