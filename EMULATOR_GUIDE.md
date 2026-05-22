@@ -204,23 +204,28 @@ Both files are already in `.gitignore` and must never be committed.
 
 > **Why `.env.local` and not `.env`?** Firebase CLI deploys everything in `.env` to the cloud as runtime environment variables. `.env.local` is only read by the local emulator — it is never deployed.
 
-### 6. Verify `backend/functions/.env` is complete
+### 6. Verify your local env files are complete
 
-The file should contain all of the following:
+**`backend/functions/.env`** — deployed to the cloud, contains only non-secret config:
 
 ```
 TERMS_VERSION_HASH=...
 PRIVACY_VERSION_HASH=...
 MARKETING_VERSION_HASH=...
+```
 
+**`backend/functions/.env.local`** — local emulator only, never deployed, already gitignored:
+
+```
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET_ACCOUNT=whsec_...
 STRIPE_WEBHOOK_SECRET_PAYMENT=whsec_...
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/serviceAccountKey.json
 ```
 
-`GOOGLE_APPLICATION_CREDENTIALS` goes in `.env.local`, not here.
-
 Ask a team member for the Stripe test keys if you do not have them.
+
+> **Why not `.env`?** Stripe keys are managed via `defineSecret()` and Google Cloud Secret Manager in production. Putting them in `.env` causes a conflict on deploy and breaks Stripe functions. `.env.local` is read by the local emulator only and is never pushed to the cloud.
 
 ### 7. Start the emulator and seed
 
