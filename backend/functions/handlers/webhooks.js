@@ -943,9 +943,12 @@ const handleSubscriptionWebhook = async (req, res) => {
       default:
         // Should not be reachable — SUBSCRIPTION_OWNED_EVENT_TYPES gate prevents this.
         // If it fires, a type was added to the allowlist without a handler.
-        console.warn(`[Subscription Webhook] Owned event type has no handler: ${event.type}`);
+        // Return 200 to prevent Stripe from retrying indefinitely and disabling the endpoint.
+        console.error(
+          `[Subscription Webhook] CRITICAL: owned type ${event.type} has no handler — add a case or remove from SUBSCRIPTION_OWNED_EVENT_TYPES`,
+        );
         await markEventFailed(event.id, `no_handler_for_owned_type:${event.type}`);
-        return res.status(500).send('Webhook processing failed');
+        return res.status(200).send('Acknowledged');
     }
 
     // Mark event as processed
