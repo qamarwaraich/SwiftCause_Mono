@@ -23,6 +23,8 @@
     "emulator:functions": "cd backend && firebase emulators:start --only functions",
     "emulator:seed": "node backend/functions/scripts/seed-emulator.js",
     "dev:functions-only": "cross-env NEXT_PUBLIC_USE_FIREBASE_EMULATORS=false NEXT_PUBLIC_EMULATE_FUNCTIONS_ONLY=true next dev",
+    "device:e2e:seed": "node scripts/device-e2e/seed.js",
+    "device:e2e:serve": "node scripts/device-e2e/seed.js --serve",
     "deploy:functions": "cd backend && firebase deploy --only functions",
     "deploy:rules": "cd backend && firebase deploy --only firestore:rules",
     "deploy:all": "cd backend && firebase deploy",
