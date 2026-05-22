@@ -44,6 +44,7 @@ import {
   EyeOff,
   SlidersHorizontal,
   ChevronsDown,
+  ClipboardCheck,
 } from 'lucide-react';
 import { auth, db } from '../../shared/lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -63,6 +64,7 @@ const SCREEN_LABELS: Partial<Record<Screen, string>> = {
   'admin-bank-details': 'Bank Details',
   'admin-organization-settings': 'Organization Settings',
   'admin-stripe-account': 'Stripe account',
+  'admin-approvals': 'Approvals',
 } as Partial<Record<Screen, string>>;
 
 interface AdminLayoutProps {
@@ -83,6 +85,8 @@ interface AdminLayoutProps {
   onHeaderSearchChange?: (value: string) => void;
   hideSidebarTrigger?: boolean;
   hideHeader?: boolean;
+  contentBackground?: string;
+  headerClassName?: string;
 }
 
 // Get user initials for avatar
@@ -618,6 +622,33 @@ function AdminSidebar({
                 {!isCollapsed && <span className="ml-3 text-base font-medium">Stripe Account</span>}
               </SidebarMenuButton>
             </SidebarMenuItem>
+
+            {/* Approvals — super_admin only */}
+            {userSession.user.role === 'super_admin' ? (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => onNavigate('admin-approvals')}
+                  className={`relative w-full flex items-center ${isCollapsed ? 'justify-center px-4 py-4' : 'px-4 py-3.5'} rounded-xl text-left transition-all duration-200 group ${
+                    isActive('admin-approvals')
+                      ? 'bg-[#0f5132] text-white font-medium shadow-lg'
+                      : 'text-white/80 hover:text-white hover:bg-white/10'
+                  }`}
+                  title={isCollapsed ? 'Approvals' : ''}
+                  aria-current={isActive('admin-approvals') ? 'page' : undefined}
+                >
+                  {isActive('admin-approvals') && (
+                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white/30 rounded-r-full" />
+                  )}
+                  <ClipboardCheck
+                    className={`${isCollapsed ? 'h-6 w-6' : 'h-5 w-5'} shrink-0 ${
+                      isActive('admin-approvals') ? 'text-white' : ''
+                    }`}
+                    strokeWidth={1.5}
+                  />
+                  {!isCollapsed && <span className="ml-3 text-base font-medium">Approvals</span>}
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ) : null}
           </SidebarMenu>
         </SidebarGroup>
 
@@ -710,6 +741,8 @@ export function AdminLayout({
   onHeaderSearchChange,
   hideSidebarTrigger,
   hideHeader,
+  contentBackground,
+  headerClassName,
 }: AdminLayoutProps) {
   const { showToast } = useToast();
   const { organization } = useOrganization(userSession.user.organizationId ?? null);
@@ -1175,9 +1208,11 @@ export function AdminLayout({
             isLoadingStripe={isLoadingStripe}
           />
 
-          <SidebarInset className="flex-1 flex flex-col overflow-hidden bg-[#F3F1EA]">
+          <SidebarInset
+            className={`flex-1 flex flex-col overflow-hidden ${contentBackground ?? 'bg-[#F3F1EA]'}`}
+          >
             {!hideHeader && (
-              <header className="bg-transparent">
+              <header className={`bg-transparent${headerClassName ? ` ${headerClassName}` : ''}`}>
                 <AdminPageHeader
                   title={resolvedTitle}
                   subtitle={resolvedSubtitle}
@@ -1217,7 +1252,7 @@ export function AdminLayout({
             )}
 
             <main
-              className="flex-1 w-full bg-[#F3F1EA] overflow-y-auto overflow-x-hidden"
+              className={`flex-1 w-full ${contentBackground ?? 'bg-[#F3F1EA]'} overflow-y-auto overflow-x-hidden`}
               style={{ scrollbarGutter: 'stable' }}
               data-testid="main-content-area"
             >

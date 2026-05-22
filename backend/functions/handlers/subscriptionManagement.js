@@ -198,26 +198,31 @@ const subscriptionMatchesEmail = (data, emailNormalized) => {
 
 /**
  * Fetches subscriptions by normalized email.
- * Runs four indexed queries in parallel to cover all storage patterns:
- * - donorEmailNormalized (new normalized field)
- * - metadata.donorEmailNormalized (new normalized field in metadata)
- * - donorEmail (legacy exact-match, works when stored lowercase)
- * - metadata.donorEmail (legacy exact-match in metadata)
+ *
+ * Canonical query (query 1) targets the root `donorEmailNormalized` field —
+ * the authoritative source of truth for all docs written after the schema
+ * was stabilised.
+ *
+ * Queries 2-4 are legacy fallbacks for documents created before canonical
+ * root fields were enforced. They MUST be kept until the one-time backfill
+ * (backfillSubscriptionCanonicalFields) has been run and verified against
+ * production data. After that verification, remove queries 2-4 and the
+ * corresponding branches from subscriptionsExistForEmail and
+ * subscriptionMatchesEmail.
  *
  * Mixed-case legacy docs (e.g. "Donor@Example.com") will be found once
- * donorEmailNormalized is backfilled. Until then they are missed by these
- * queries, which is the correct trade-off: a full collection scan is not
- * an acceptable permanent solution at scale.
+ * donorEmailNormalized is backfilled. A full collection scan is not an
+ * acceptable permanent alternative at scale.
  * @param {object} ref - Firestore subscriptions collection reference
  * @param {string} emailNormalized - Lowercase email
  * @return {Promise<object[]>} Deduplicated subscription documents
  */
 const fetchSubscriptionsForEmail = async (ref, emailNormalized) => {
   const querySnaps = await Promise.all([
-    ref.where('donorEmailNormalized', '==', emailNormalized).get(),
-    ref.where('metadata.donorEmailNormalized', '==', emailNormalized).get(),
-    ref.where('donorEmail', '==', emailNormalized).get(),
-    ref.where('metadata.donorEmail', '==', emailNormalized).get(),
+    ref.where('donorEmailNormalized', '==', emailNormalized).get(), // canonical — keep forever
+    ref.where('metadata.donorEmailNormalized', '==', emailNormalized).get(), // legacy — remove post-backfill
+    ref.where('donorEmail', '==', emailNormalized).get(), // legacy — remove post-backfill
+    ref.where('metadata.donorEmail', '==', emailNormalized).get(), // legacy — remove post-backfill
   ]);
 
   const subMap = new Map();
@@ -233,18 +238,20 @@ const fetchSubscriptionsForEmail = async (ref, emailNormalized) => {
 /**
  * Checks whether any subscription exists for the given email without
  * loading document data. Runs 4 existence queries in parallel (one per
- * storage pattern), each limited to 1 document with no field projections,
- * and resolves true as soon as any query returns a result.
+ * storage pattern), each limited to 1 document.
+ *
+ * Queries 2-4 are legacy fallbacks — remove after backfill is verified
+ * (see fetchSubscriptionsForEmail for the full migration plan).
  * @param {object} ref - Firestore subscriptions collection reference
  * @param {string} emailNormalized - Lowercase email
  * @return {Promise<boolean>}
  */
 const subscriptionsExistForEmail = async (ref, emailNormalized) => {
   const snaps = await Promise.all([
-    ref.where('donorEmailNormalized', '==', emailNormalized).limit(1).get(),
-    ref.where('metadata.donorEmailNormalized', '==', emailNormalized).limit(1).get(),
-    ref.where('donorEmail', '==', emailNormalized).limit(1).get(),
-    ref.where('metadata.donorEmail', '==', emailNormalized).limit(1).get(),
+    ref.where('donorEmailNormalized', '==', emailNormalized).limit(1).get(), // canonical
+    ref.where('metadata.donorEmailNormalized', '==', emailNormalized).limit(1).get(), // legacy — remove post-backfill
+    ref.where('donorEmail', '==', emailNormalized).limit(1).get(), // legacy — remove post-backfill
+    ref.where('metadata.donorEmail', '==', emailNormalized).limit(1).get(), // legacy — remove post-backfill
   ]);
   return snaps.some((snap) => !snap.empty);
 };

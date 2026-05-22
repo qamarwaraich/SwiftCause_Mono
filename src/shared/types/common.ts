@@ -19,6 +19,7 @@ export type Screen =
   | 'admin-bank-details'
   | 'admin-organization-settings'
   | 'admin-stripe-account'
+  | 'admin-approvals'
   | 'about'
   | 'contact'
   | 'docs'
@@ -86,12 +87,37 @@ export interface Organization {
   website?: string;
   tags?: string[];
   createdAt?: string;
+  approval_status?: OrgApprovalStatus;
   stripe?: {
     accountId?: string;
     chargesEnabled?: boolean;
     payoutsEnabled?: boolean;
   };
   settings?: OrganizationSettings;
+}
+
+export interface OrgApplicant extends Organization {
+  id: string;
+  legal_name?: string;
+  charity_number?: string;
+  registered_nation?: RegisteredNation;
+  registered_postcode?: string;
+  entity_type?: EntityType;
+  contact_full_name?: string;
+  contact_role?: ContactRole;
+  contact_work_email?: string;
+  contact_phone?: string;
+  gift_aid_registered?: GiftAidRegistered;
+  hmrc_charity_reference?: string | null;
+  primary_setting?: PrimarySetting;
+  estimated_monthly_volume_band?: EstimatedMonthlyVolumeBand;
+  rejection_reason?: string;
+  rejected_at?: string;
+  rejected_by?: string;
+  info_requested_at?: string;
+  info_requested_by?: string;
+  approved_at?: string;
+  approved_by?: string;
 }
 
 export interface AdminSession {
@@ -118,17 +144,66 @@ export interface KioskSession {
   organizationCurrency?: string;
 }
 
+export type OrgApprovalStatus =
+  | 'pending_review'
+  | 'approved_kyc_pending'
+  | 'rejected'
+  | 'active'
+  | 'paused';
+
+// Statuses that block login entirely. approved_kyc_pending and paused allow
+// login — a dashboard banner + feature-gate handles those states instead.
+export const LOGIN_BLOCKED_STATUSES: OrgApprovalStatus[] = ['pending_review', 'rejected'];
+
+export type OrgApprovalActionType = 'approve' | 'reject' | 'request_info';
+
+export interface OrgAuditEntry {
+  id: string;
+  organisation_id: string;
+  previous_status: OrgApprovalStatus | null;
+  resulting_status: OrgApprovalStatus;
+  acting_super_admin_id: string;
+  action_type: OrgApprovalActionType;
+  reason?: string;
+  message?: string;
+  created_at: string;
+}
+
+export type RegisteredNation = 'england_wales' | 'scotland' | 'northern_ireland';
+export type EntityType = 'registered_charity' | 'cio' | 'cic' | 'other';
+export type ContactRole = 'trustee' | 'ceo' | 'treasurer' | 'fundraising' | 'ops' | 'other';
+export type GiftAidRegistered = 'yes' | 'no' | 'dont_know';
+export type PrimarySetting =
+  | 'mosque'
+  | 'church'
+  | 'temple'
+  | 'scout'
+  | 'pta'
+  | 'charity_shop'
+  | 'events'
+  | 'other';
+export type EstimatedMonthlyVolumeBand = '0_500' | '500_2k' | '2k_10k' | '10k_plus';
+
 export interface SignupFormData {
-  firstName: string;
-  lastName: string;
-  email: string;
-  organizationName: string;
-  organizationType: string;
-  organizationSize: string;
-  organizationId: string;
-  website?: string;
   password: string;
   confirmPassword: string;
   currency: string;
-  agreeToTerms: boolean;
+  legal_name: string;
+  charity_number: string;
+  registered_nation: RegisteredNation | '';
+  registered_postcode: string;
+  entity_type: EntityType | '';
+  contact_full_name: string;
+  contact_role: ContactRole | '';
+  contact_work_email: string;
+  contact_phone: string;
+  authorised_signatory: boolean;
+  gift_aid_registered: GiftAidRegistered | '';
+  hmrc_charity_reference: string;
+  primary_setting: PrimarySetting | '';
+  estimated_monthly_volume_band: EstimatedMonthlyVolumeBand | '';
+  terms_accepted: boolean;
+  privacy_accepted: boolean;
+  marketing_consent: boolean;
+  recaptchaToken?: string;
 }

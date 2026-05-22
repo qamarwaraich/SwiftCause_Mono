@@ -1,30 +1,34 @@
-import { collection, getDocs, doc, DocumentData, query, where } from 'firebase/firestore';
-import { getAuth } from "firebase/auth";
+import { collection, getDocs, DocumentData, query, where } from 'firebase/firestore';
+import { getAuth } from 'firebase/auth';
 import { db } from '../lib/firebase';
 import { User, UserRole, Permission } from '../types';
 
 // Helper function to make authenticated fetch calls to Firebase Functions
-async function callAuthenticatedFunction(functionName: string, method: string, data?: any) {
+async function callAuthenticatedFunction(
+  functionName: string,
+  method: string,
+  data?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   const auth = getAuth();
   const token = await auth.currentUser?.getIdToken();
 
   if (!token) {
-    throw new Error("Authentication token not found. Please log in.");
+    throw new Error('Authentication token not found. Please log in.');
   }
 
   const url = `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/${functionName}`;
-  
+
   const response = await fetch(url, {
     method: method,
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
+      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify(data),
   });
 
   const responseData = await response.json();
-  
+
   if (!response.ok) {
     throw new Error(responseData.error || 'Something went wrong on the server.');
   }
@@ -34,12 +38,12 @@ async function callAuthenticatedFunction(functionName: string, method: string, d
 
 export async function fetchAllUsers(organizationId?: string): Promise<DocumentData[]> {
   try {
-    let usersCollectionRef: any = collection(db, 'users');
-    if (organizationId) {
-      usersCollectionRef = query(usersCollectionRef, where("organizationId", "==", organizationId));
-    }
-    const querySnapshot = await getDocs(usersCollectionRef);
-    return querySnapshot.docs.map(doc => {
+    const usersRef = collection(db, 'users');
+    const usersQuery = organizationId
+      ? query(usersRef, where('organizationId', '==', organizationId))
+      : usersRef;
+    const querySnapshot = await getDocs(usersQuery);
+    return querySnapshot.docs.map((doc) => {
       const firestoreData = doc.data();
       const userObject = { id: doc.id };
       return Object.assign(userObject, firestoreData);
@@ -50,7 +54,10 @@ export async function fetchAllUsers(organizationId?: string): Promise<DocumentDa
   }
 }
 
-export async function updateUser(userId: string, data: Partial<User>): Promise<any> {
+export async function updateUser(
+  userId: string,
+  data: Partial<User>,
+): Promise<Record<string, unknown>> {
   try {
     const result = await callAuthenticatedFunction('updateUser', 'POST', { userId, data });
     return result;
@@ -67,7 +74,7 @@ export async function createUser(userData: {
   role: UserRole;
   permissions: Permission[];
   organizationId: string;
-}): Promise<any> {
+}): Promise<Record<string, unknown>> {
   try {
     const result = await callAuthenticatedFunction('createUser', 'POST', userData);
     return result;
@@ -77,7 +84,7 @@ export async function createUser(userData: {
   }
 }
 
-export async function deleteUser(userId: string): Promise<any> {
+export async function deleteUser(userId: string): Promise<Record<string, unknown>> {
   try {
     const result = await callAuthenticatedFunction('deleteUser', 'POST', { userId });
     return result;

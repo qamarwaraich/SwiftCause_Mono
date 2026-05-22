@@ -23,6 +23,25 @@ import {
 import { auth, db } from '../../../shared/lib/firebase';
 import { User } from '../../../entities/user';
 import { SignupCredentials } from '../model';
+import type { OrgApprovalStatus } from '../../../shared/types';
+import { LOGIN_BLOCKED_STATUSES } from '../../../shared/types';
+
+class AuthError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AuthError';
+    this.code = code;
+  }
+}
+
+const signOutBestEffort = async (): Promise<void> => {
+  try {
+    await signOut(auth);
+  } catch {
+    /* revoke token best-effort */
+  }
+};
 
 const getFunctionUrl = (functionName: string) =>
   `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/${functionName}`;
@@ -170,16 +189,49 @@ export const authApi = {
           ...userDocSnap.data(),
         } as User;
 
-        // Fetch organization name if organizationId exists
+        // Fetch organization and check approval status
         if (userData.organizationId) {
+          let orgApprovalStatus: OrgApprovalStatus | undefined;
+          let orgDocFound = false;
           try {
             const orgDocRef = doc(db, 'organizations', userData.organizationId);
             const orgDocSnap = await getDoc(orgDocRef);
             if (orgDocSnap.exists()) {
-              userData.organizationName = orgDocSnap.data().name;
+              orgDocFound = true;
+              const orgData = orgDocSnap.data();
+              userData.organizationName = orgData.name;
+              orgApprovalStatus = orgData.approval_status as OrgApprovalStatus | undefined;
             }
           } catch (error) {
-            console.error('Error fetching organization name during sign in:', error);
+            if (userData.role !== 'super_admin') {
+              await signOutBestEffort();
+              throw error;
+            }
+            console.error('Error fetching organization during sign in:', error);
+          }
+
+          if (userData.role !== 'super_admin') {
+            if (!orgDocFound) {
+              await signOutBestEffort();
+              throw new AuthError(
+                'org/not_found',
+                'Your organisation could not be found. Please contact support.',
+              );
+            }
+            // approved_kyc_pending and paused: allow login — a dashboard banner +
+            // feature-gating handles these states. Only block statuses where the
+            // org has no usable account (pending_review, rejected) or is unknown.
+            if (orgApprovalStatus && LOGIN_BLOCKED_STATUSES.includes(orgApprovalStatus)) {
+              await signOutBestEffort();
+              const statusMessages: Partial<Record<OrgApprovalStatus, string>> = {
+                pending_review: 'Your organisation is currently under review.',
+                rejected: 'Your organisation application was not approved.',
+              };
+              throw new AuthError(
+                `org/${orgApprovalStatus}`,
+                statusMessages[orgApprovalStatus] || 'Your organisation is not currently active.',
+              );
+            }
           }
         }
 

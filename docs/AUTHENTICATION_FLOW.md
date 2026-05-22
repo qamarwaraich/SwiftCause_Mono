@@ -17,6 +17,10 @@ The admin flow also includes:
 - Forgot password request
 - Password reset confirmation
 
+For the detailed current signup implementation, see:
+
+- `docs/SIGNUP_FLOW.md`
+
 ## Main Files
 
 ### Admin auth flow
@@ -75,12 +79,11 @@ The signup flow is handled primarily in `src/shared/lib/auth-provider.tsx`.
 
 1. User fills the signup form.
 2. If a reCAPTCHA token exists, the app calls the backend `verifySignupRecaptcha` function.
-3. The app creates the Firebase Auth user with `createUserWithEmailAndPassword`.
-4. The app creates a Firestore user document in `users`.
-5. The app creates an organization document in `organizations`.
-6. The app generates a verification token and stores it in the user document.
-7. The app sends a verification email using Firebase Auth.
-8. The app does not establish a full in-app session until email verification is complete.
+3. The app calls `validateSignupProfile` to validate and normalize the payload server-side; the normalized email is used for account creation.
+4. The app creates the Firebase Auth user with `createUserWithEmailAndPassword`.
+5. The app obtains a Firebase ID token and calls `completeSignupProfile` (Bearer token in the Authorization header). The function re-validates the payload, generates a server-side UUID for `organizationId`, and atomically writes the Firestore user and organization documents in a single batch commit. If this call fails, the Auth user is deleted to avoid an orphaned account.
+6. The app sends a verification email using Firebase Auth.
+7. The app does not establish a full in-app session until email verification is complete.
 
 ### Stored user fields
 

@@ -10,7 +10,7 @@ const ensureFirestoreTimestamp = (value) => {
   if (!value) return admin.firestore.Timestamp.now();
 
   // Already a Firestore Timestamp — duck-type on .toMillis() which both the
-  // real Admin SDK Timestamp and the test mock expose.
+  // real Admin SDK Timestamp and the test mock expose
   if (typeof value === 'object' && typeof value.toMillis === 'function') {
     return value;
   }

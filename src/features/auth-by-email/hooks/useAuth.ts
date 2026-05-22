@@ -3,12 +3,17 @@ import { authApi } from '../api';
 import { User } from '../../../entities/user';
 
 function getFriendlyAuthMessage(error: unknown) {
-  // Type guard to check if error has a code property
-  const hasCode = (err: unknown): err is { code: string } => {
+  const hasCode = (err: unknown): err is { code: string; message?: string } => {
     return typeof err === 'object' && err !== null && 'code' in err;
   };
-  
-  const code = hasCode(error) ? error.code : '';
+
+  const err = hasCode(error) ? error : null;
+  const code = err?.code ?? '';
+
+  if (code.startsWith('org/') && typeof err?.message === 'string') {
+    return err.message;
+  }
+
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
@@ -61,5 +66,3 @@ export function useAuth() {
 
   return { loading, error, user, login };
 }
-
-

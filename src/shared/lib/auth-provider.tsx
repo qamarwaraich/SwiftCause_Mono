@@ -10,11 +10,13 @@ import {
   AdminSession,
   SignupFormData,
   Permission,
+  OrgApprovalStatus,
+  LOGIN_BLOCKED_STATUSES,
 } from '@/shared/types';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { setDoc } from 'firebase/firestore';
 import { getFirestore } from 'firebase/firestore';
 import { isUsingFirebaseEmulators } from '@/shared/config/firebaseEmulators';
+import { FUNCTION_URLS } from '@/shared/config/functions';
 
 const auth = getAuth();
 const firestore = getFirestore();
@@ -163,6 +165,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       clearTimeout(timeout); // Clear timeout when auth state changes
 
       if (firebaseUser) {
+        setIsLoadingAuth(true);
         try {
           // Get ID token result to check custom claims
           if (!isUsingFirebaseEmulators()) {
@@ -229,13 +232,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
             const userData = rawUserData as User;
 
-            // Fetch organization name if organizationId exists
+            // Fetch organization, check approval status, and resolve display name
             let organizationName: string | undefined = undefined;
             if (userData.organizationId) {
+              let orgDocFound = false;
               try {
                 const orgDocRef = doc(db, 'organizations', userData.organizationId);
                 const orgDocSnap = await getDoc(orgDocRef);
                 if (orgDocSnap.exists()) {
+                  orgDocFound = true;
                   const orgData = orgDocSnap.data();
                   const settings = orgData.settings as { displayName?: string } | undefined;
                   organizationName =
@@ -243,9 +248,33 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
                     orgData.name ||
                     orgData.organizationName ||
                     userData.organizationId;
+
+                  // approved_kyc_pending and paused allow login (banner + feature-gate).
+                  // Only block statuses with no usable account: pending_review, rejected.
+                  const approvalStatus = orgData.approval_status as OrgApprovalStatus | undefined;
+                  if (
+                    userData.role !== 'super_admin' &&
+                    approvalStatus &&
+                    LOGIN_BLOCKED_STATUSES.includes(approvalStatus)
+                  ) {
+                    handleLogout();
+                    setIsLoadingAuth(false);
+                    return;
+                  }
                 }
               } catch (error) {
+                if (userData.role !== 'super_admin') {
+                  handleLogout();
+                  setIsLoadingAuth(false);
+                  throw error;
+                }
                 console.error('Error fetching organization name:', error);
+              }
+
+              if (userData.role !== 'super_admin' && !orgDocFound) {
+                handleLogout();
+                setIsLoadingAuth(false);
+                return;
               }
             }
 
@@ -312,100 +341,100 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const handleSignup = async (signupData: SignupFormData): Promise<string> => {
     try {
-      // Verify reCAPTCHA with backend first
-      const signupDataWithRecaptcha = signupData as SignupFormData & { recaptchaToken?: string };
-      if (signupDataWithRecaptcha.recaptchaToken) {
-        const verifyResponse = await fetch(
-          `https://us-central1-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net/verifySignupRecaptcha`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              recaptchaToken: signupDataWithRecaptcha.recaptchaToken,
-              email: signupData.email,
-            }),
-          },
-        );
-
+      // 1. reCAPTCHA verification
+      if (signupData.recaptchaToken) {
+        const verifyResponse = await fetch(FUNCTION_URLS.verifySignupRecaptcha, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recaptchaToken: signupData.recaptchaToken,
+            email: signupData.contact_work_email,
+          }),
+        });
         if (!verifyResponse.ok) {
-          const errorData = await verifyResponse.json();
+          const errorData = await verifyResponse.json().catch(() => ({}));
           throw new Error(errorData.error || 'reCAPTCHA verification failed');
         }
       }
 
+      // 2. Pre-flight server validation — surfaces field errors and returns the
+      //    normalized email needed to create the Firebase Auth user.
+      const validationResponse = await fetch(FUNCTION_URLS.validateSignupProfile, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(signupData),
+      });
+      const validationPayload = await validationResponse.json().catch(() => ({}));
+      if (!validationResponse.ok) {
+        if (
+          validationResponse.status === 422 &&
+          typeof validationPayload.fieldErrors === 'object'
+        ) {
+          const firstFieldError = Object.values(validationPayload.fieldErrors).find(
+            (v) => typeof v === 'string',
+          );
+          if (typeof firstFieldError === 'string' && firstFieldError.trim()) {
+            throw new Error(firstFieldError);
+          }
+        }
+        throw new Error(
+          validationPayload.error ||
+            validationPayload.message ||
+            'Signup data validation failed. Please check your entries and try again.',
+        );
+      }
+      const normalizedEmail: string = validationPayload.data?.contact_work_email;
+      if (!normalizedEmail) {
+        throw new Error('Signup validation returned an unexpected response.');
+      }
+
+      // 3. Create Firebase Auth user
       const userCredential = await createUserWithEmailAndPassword(
         auth,
-        signupData.email,
+        normalizedEmail,
         signupData.password,
       );
-      const userId = userCredential.user.uid;
 
-      const userData = {
-        username: `${signupData.firstName} ${signupData.lastName}`,
-        email: signupData.email,
-        role: 'admin' as UserRole,
-        permissions: [
-          'view_dashboard',
-          'view_campaigns',
-          'export_campaigns',
-          'create_campaign',
-          'edit_campaign',
-          'delete_campaign',
-          'view_kiosks',
-          'export_kiosks',
-          'create_kiosk',
-          'edit_kiosk',
-          'delete_kiosk',
-          'assign_campaigns',
-          'view_donations',
-          'export_subscriptions',
-          'export_donations',
-          'export_giftaid',
-          'download_giftaid_exports',
-          'view_users',
-          'create_user',
-          'edit_user',
-          'delete_user',
-          'change_org_identity',
-          'change_org_branding',
-          'manage_permissions',
-        ] as Permission[],
-        isActive: true,
-        createdAt: new Date().toISOString(),
-        organizationId: signupData.organizationId,
-        emailVerified: false,
-      };
+      // 4. Server writes Firestore records, bound to the new user's ID token so
+      //    it can't be called with an arbitrary payload.
+      let idToken: string;
+      try {
+        idToken = await userCredential.user.getIdToken();
+      } catch {
+        await userCredential.user.delete().catch(() => {});
+        throw new Error('Failed to obtain auth token after account creation.');
+      }
 
-      await setDoc(doc(firestore, 'users', userId), userData);
-
-      await setDoc(doc(firestore, 'organizations', signupData.organizationId), {
-        name: signupData.organizationName,
-        type: signupData.organizationType,
-        size: signupData.organizationSize,
-        website: signupData.website,
-        currency: signupData.currency,
-        tags: [],
-        createdAt: new Date().toISOString(),
+      const completeResponse = await fetch(FUNCTION_URLS.completeSignupProfile, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(signupData),
       });
+      if (!completeResponse.ok) {
+        // Clean up the orphaned Auth user before surfacing the error
+        await userCredential.user
+          .delete()
+          .catch((e) => console.error('Failed to clean up orphaned auth user:', e));
+        const errData = await completeResponse.json().catch(() => ({}));
+        throw new Error(
+          errData.error || errData.message || 'Failed to complete signup. Please try again.',
+        );
+      }
 
-      // Send verification email
-      await sendVerificationEmailWithFallback(userCredential.user, userId);
+      // 5. Send email verification
+      await sendVerificationEmailWithFallback(userCredential.user, userCredential.user.uid);
 
-      // DON'T sign out - keep user authenticated so they can resend verification
-      // But DON'T establish a session in our app (don't call handleLogin)
-
-      // Return email for redirect
-      return signupData.email;
+      return normalizedEmail;
     } catch (error) {
       if (error instanceof Error) {
         console.error('Signup error:', error);
         throw error;
-      } else {
-        console.error('Unknown signup error:', error);
-        throw new Error('Signup failed due to an unknown error.');
       }
+      console.error('Unknown signup error:', error);
+      throw new Error('Signup failed due to an unknown error.');
     }
   };
 

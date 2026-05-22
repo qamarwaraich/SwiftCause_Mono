@@ -446,6 +446,98 @@ describe('handlePaymentCompletedStripeWebhook', () => {
   });
 });
 
+describe('handlePaymentCompletedStripeWebhook — ownership gate', () => {
+  beforeEach(() => {
+    admin.__reset();
+    jest.clearAllMocks();
+  });
+
+  it('returns 200 without claiming the event for a non-owned event type', async () => {
+    verifyWebhookSignatureWithAnySecret.mockReturnValue({
+      id: 'evt_non_owned_payment',
+      type: 'customer.subscription.created', // not in PAYMENT_OWNED_EVENT_TYPES
+      data: { object: { id: 'sub_abc' } },
+    });
+
+    const res = createResponse();
+    await handlePaymentCompletedStripeWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(admin.__getDoc('webhook_events', 'evt_non_owned_payment')).toBeUndefined();
+    expect(createDonationDoc).not.toHaveBeenCalled();
+  });
+
+  it('claims and processes an owned event type', async () => {
+    verifyWebhookSignatureWithAnySecret.mockReturnValue(
+      makePaymentEvent({ eventId: 'evt_owned_payment', paymentIntentId: 'pi_owned_payment' }),
+    );
+
+    const res = createResponse();
+    await handlePaymentCompletedStripeWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(admin.__getDoc('webhook_events', 'evt_owned_payment')).toMatchObject({
+      status: 'processed',
+    });
+  });
+});
+
+describe('handleSubscriptionWebhook — ownership gate', () => {
+  beforeEach(() => {
+    admin.__reset();
+    jest.clearAllMocks();
+  });
+
+  it('returns 200 without claiming the event for a non-owned event type', async () => {
+    verifyWebhookSignatureWithAnySecret.mockReturnValue({
+      id: 'evt_non_owned_sub',
+      type: 'payment_intent.succeeded', // not in SUBSCRIPTION_OWNED_EVENT_TYPES
+      data: { object: { id: 'pi_abc' } },
+    });
+
+    const res = createResponse();
+    await handleSubscriptionWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(admin.__getDoc('webhook_events', 'evt_non_owned_sub')).toBeUndefined();
+  });
+
+  it('claims and processes an owned event type', async () => {
+    getSubscriptionByStripeId.mockResolvedValue({
+      stripeSubscriptionId: 'sub_owned_001',
+      campaignId: 'camp_1',
+      organizationId: 'org_1',
+      interval: 'month',
+      intervalCount: 1,
+      donorEmail: 'donor@example.com',
+      donorName: 'Owned Donor',
+    });
+
+    verifyWebhookSignatureWithAnySecret.mockReturnValue({
+      id: 'evt_owned_sub',
+      type: 'invoice.paid',
+      data: {
+        object: {
+          id: 'in_owned_001',
+          subscription: 'sub_owned_001',
+          payment_intent: 'pi_owned_001',
+          amount_paid: 1000,
+          currency: 'gbp',
+          created: 1777580000,
+        },
+      },
+    });
+
+    const res = createResponse();
+    await handleSubscriptionWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(admin.__getDoc('webhook_events', 'evt_owned_sub')).toMatchObject({
+      status: 'processed',
+    });
+  });
+});
+
 describe('handleSubscriptionWebhook recurring location handling', () => {
   beforeEach(() => {
     admin.__reset();
