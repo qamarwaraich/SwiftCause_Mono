@@ -12,6 +12,7 @@ interface ThankYouData {
   donorName: string;
   declarationId: string;
   transactionId?: string;
+  donorEmail?: string | null;
 }
 
 // ─── Shared spinner ───────────────────────────────────────────────────────────
@@ -59,6 +60,9 @@ export default function GiftAidThankYouPage() {
       const parsed = JSON.parse(stored) as ThankYouData;
       setData(parsed);
       sessionStorage.removeItem('giftAidThankYou');
+      if (parsed.donorEmail) {
+        setEmail(parsed.donorEmail);
+      }
     }
     const storedEmail = sessionStorage.getItem('donorEmail');
     if (storedEmail) {
