@@ -261,6 +261,62 @@ describe('handlePaymentCompletedStripeWebhook', () => {
     });
   });
 
+  // ─── One-time kiosk deferral regression (#691 / fix/webhook-metadata-handling) ──
+  it('does not defer a kiosk one-time payment when metadata.frequency is "once"', async () => {
+    // Isolate from any Stripe mock set by preceding tests — no invoice found means
+    // resolvedIsRecurring stays false and the frequency check alone determines deferral
+    const stripe = require('../services/stripe');
+    stripe.ensureStripeInitialized.mockReturnValue({
+      invoices: {
+        list: jest.fn().mockResolvedValue({ data: [] }),
+        retrieve: jest.fn(),
+      },
+      subscriptions: { retrieve: jest.fn() },
+    });
+
+    const event = makePaymentEvent({
+      eventId: 'evt_kiosk_once_regression',
+      paymentIntentId: 'pi_kiosk_once_regression',
+      metadata: {
+        platform: 'kiosk',
+        frequency: 'once',
+        donorName: 'One-time Donor',
+      },
+    });
+
+    verifyWebhookSignatureWithAnySecret.mockReturnValue(event);
+
+    const res = createResponse();
+    await handlePaymentCompletedStripeWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(createDonationDoc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transactionId: 'pi_kiosk_once_regression',
+        isRecurring: false,
+      }),
+    );
+  });
+
+  it('still defers a genuinely recurring payment when metadata.frequency is "monthly"', async () => {
+    const event = makePaymentEvent({
+      eventId: 'evt_kiosk_monthly',
+      paymentIntentId: 'pi_kiosk_monthly',
+      metadata: {
+        platform: 'kiosk',
+        frequency: 'monthly',
+      },
+    });
+
+    verifyWebhookSignatureWithAnySecret.mockReturnValue(event);
+
+    const res = createResponse();
+    await handlePaymentCompletedStripeWebhook(makeRequest(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(createDonationDoc).not.toHaveBeenCalled();
+  });
+
   // ─── Declaration-first linkage tests ────────────────────────────────────────
 
   describe('declaration-first linkage (pre-created declaration)', () => {
