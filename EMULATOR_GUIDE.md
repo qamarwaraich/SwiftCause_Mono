@@ -109,7 +109,7 @@ Auth and Firestore go to production Firebase. Only function calls are intercepte
 
 ### Payment initiation only (no webhook needed)
 
-Creating payment intents and charging test cards works in both modes with no extra setup. The `STRIPE_SECRET_KEY` in `backend/functions/.env` handles this.
+Creating payment intents and charging test cards works in both modes with no extra setup. The `STRIPE_SECRET_KEY` in `backend/functions/.env.local` handles this.
 
 Use Stripe test cards:
 
@@ -133,18 +133,18 @@ The CLI will print a signing secret:
 > Ready! Your webhook signing secret is whsec_XXXXXXXXXXXXXX
 ```
 
-Update `backend/functions/.env` with that value:
+Update `backend/functions/.env.local` with that value:
 
 ```
 STRIPE_WEBHOOK_SECRET_ACCOUNT=whsec_XXXXXXXXXXXXXX
 STRIPE_WEBHOOK_SECRET_PAYMENT=whsec_XXXXXXXXXXXXXX
 ```
 
-Restart the functions emulator after updating the `.env`.
+Restart the functions emulator after updating `.env.local`.
 
 ### When to rotate the webhook secret
 
-The Stripe CLI generates a new signing secret **every time** you run `stripe listen`. You need to update `backend/functions/.env` and restart the functions emulator whenever:
+The Stripe CLI generates a new signing secret **every time** you run `stripe listen`. You need to update `backend/functions/.env.local` and restart the functions emulator whenever:
 
 - You restart `stripe listen`
 - You start a new terminal session
@@ -246,11 +246,11 @@ You're ready.
 
 ## Quick Reference
 
-| What you want               | Commands (all from `SwiftCause_Mono/`)                                                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full isolated dev           | `npm run emulator` + `npm run dev`                                                                                                                               |
-| Seed test data (first time) | `npm run emulator:seed`                                                                                                                                          |
-| Wipe and start clean        | `npm run emulator:fresh` + `npm run emulator:seed`                                                                                                               |
-| Functions against real data | `npm run emulator:functions` + `npm run dev:functions-only`                                                                                                      |
-| Full payment flow locally   | Add `stripe listen --forward-to localhost:5001/swiftcause-app/us-central1/stripeWebhook` as a third terminal, update webhook secrets in `backend/functions/.env` |
-| Payment initiation only     | No Stripe CLI needed — `STRIPE_SECRET_KEY` is enough                                                                                                             |
+| What you want               | Commands (all from `SwiftCause_Mono/`)                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full isolated dev           | `npm run emulator` + `npm run dev`                                                                                                                                     |
+| Seed test data (first time) | `npm run emulator:seed`                                                                                                                                                |
+| Wipe and start clean        | `npm run emulator:fresh` + `npm run emulator:seed`                                                                                                                     |
+| Functions against real data | `npm run emulator:functions` + `npm run dev:functions-only`                                                                                                            |
+| Full payment flow locally   | Add `stripe listen --forward-to localhost:5001/swiftcause-app/us-central1/stripeWebhook` as a third terminal, update webhook secrets in `backend/functions/.env.local` |
+| Payment initiation only     | No Stripe CLI needed — `STRIPE_SECRET_KEY` is enough                                                                                                                   |
