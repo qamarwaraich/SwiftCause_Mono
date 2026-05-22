@@ -254,7 +254,7 @@ const createKioskPaymentIntent = (req, res) => {
           transfer_data: { destination: stripeAccountId },
           metadata: normalizeStripeMetadata({
             ...canonicalMetadata,
-            platform: canonicalMetadata.platform || 'kiosk',
+            platform: 'kiosk',
           }),
         });
         clientSecret = paymentIntent.client_secret;

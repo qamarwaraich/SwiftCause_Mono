@@ -168,7 +168,7 @@ function GiftAidFormContent() {
               addressLine2: details.addressLine2,
               town: details.town,
               postcode: details.postcode,
-              donorEmail: tokenData?.donorEmail ?? undefined,
+              donorEmail: tokenData?.donorEmail || null,
               consents: {
                 giftAidConsent: details.giftAidConsent,
                 ukTaxpayerConfirmation: details.ukTaxpayerConfirmation,

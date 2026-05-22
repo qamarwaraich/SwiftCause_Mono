@@ -62,12 +62,14 @@ export default function GiftAidThankYouPage() {
       if (parsed.donorEmail) {
         setEmail(parsed.donorEmail);
         setShowEmailForm(true);
+      } else {
+        // Fall back to the generic donorEmail key set by the campaign page on the kiosk device
+        const storedEmail = sessionStorage.getItem('donorEmail');
+        if (storedEmail) {
+          setEmail(storedEmail);
+          setShowEmailForm(true);
+        }
       }
-    }
-    const storedEmail = sessionStorage.getItem('donorEmail');
-    if (storedEmail) {
-      setEmail(storedEmail);
-      setShowEmailForm(true);
     }
     setLoading(false);
   }, []);
@@ -103,6 +105,7 @@ export default function GiftAidThankYouPage() {
       await createThankYouMail(normalizedEmail, data?.campaignTitle, transactionId);
       setEmailSent(true);
       setShowEmailForm(false);
+      sessionStorage.removeItem('giftAidThankYou');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       setEmailError(
