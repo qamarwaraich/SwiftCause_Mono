@@ -62,11 +62,13 @@ export default function GiftAidThankYouPage() {
       sessionStorage.removeItem('giftAidThankYou');
       if (parsed.donorEmail) {
         setEmail(parsed.donorEmail);
+        setShowEmailForm(true);
       }
     }
     const storedEmail = sessionStorage.getItem('donorEmail');
     if (storedEmail) {
       setEmail(storedEmail);
+      setShowEmailForm(true);
     }
     setLoading(false);
   }, []);
