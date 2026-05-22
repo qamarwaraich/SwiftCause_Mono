@@ -580,7 +580,7 @@ const handlePaymentCompletedStripeWebhook = async (req, res) => {
         resolvedIsRecurring ||
         Boolean(resolvedInvoiceId) ||
         toBoolean(metadata.recurringInterest) ||
-        Boolean(toStringOrNull(metadata.frequency)) ||
+        (toStringOrNull(metadata.frequency) !== null && metadata.frequency !== 'once') ||
         Boolean(resolvedSubscriptionId);
 
       if (shouldDeferToInvoicePaid) {
