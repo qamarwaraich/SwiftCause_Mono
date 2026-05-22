@@ -195,12 +195,14 @@ The functions Admin SDK needs credentials to reach production Firebase when runn
 1. Go to **Firebase Console → Project Settings → Service accounts**
 2. Click **Generate new private key** and download the JSON file
 3. Save it as `backend/serviceAccountKey.json`
-4. Confirm `backend/functions/.env` has the correct absolute path:
+4. Create `backend/functions/.env.local` (this file is gitignored and never deployed):
    ```
    GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/SwiftCause_Mono/backend/serviceAccountKey.json
    ```
 
-This file is already in `.gitignore` and must never be committed.
+Both files are already in `.gitignore` and must never be committed.
+
+> **Why `.env.local` and not `.env`?** Firebase CLI deploys everything in `.env` to the cloud as runtime environment variables. `.env.local` is only read by the local emulator — it is never deployed.
 
 ### 6. Verify `backend/functions/.env` is complete
 
@@ -214,9 +216,9 @@ MARKETING_VERSION_HASH=...
 STRIPE_SECRET_KEY=sk_test_...
 STRIPE_WEBHOOK_SECRET_ACCOUNT=whsec_...
 STRIPE_WEBHOOK_SECRET_PAYMENT=whsec_...
-
-GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/serviceAccountKey.json
 ```
+
+`GOOGLE_APPLICATION_CREDENTIALS` goes in `.env.local`, not here.
 
 Ask a team member for the Stripe test keys if you do not have them.
 
