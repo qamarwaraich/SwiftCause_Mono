@@ -72,6 +72,8 @@ jest.mock('./handlers/managedDevices', () => ({
   kioskDeviceStatus: jest.fn(),
   kioskDeviceHeartbeat: jest.fn(),
   kioskApkDownload: jest.fn(),
+  kioskDeviceCommands: jest.fn(),
+  kioskDeviceCommandResult: jest.fn(),
   adminCreateDeviceProfile: jest.fn(),
   adminListManagedDevices: jest.fn(),
   adminUpdateManagedDeviceMetadata: jest.fn(),
