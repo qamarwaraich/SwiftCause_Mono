@@ -19,10 +19,13 @@ export { FIREBASE_REGION };
 
 export const isUsingFirebaseEmulators = (): boolean => FIREBASE_EMULATOR_CONFIG.enabled;
 
+export const isFunctionsOnlyEmulatorMode = (): boolean =>
+  process.env.NEXT_PUBLIC_EMULATE_FUNCTIONS_ONLY === 'true';
+
 export const getFunctionsBaseUrl = (projectId: string, region = FIREBASE_REGION): string => {
-  if (!isUsingFirebaseEmulators()) {
-    return `https://${region}-${projectId}.cloudfunctions.net`;
+  if (isUsingFirebaseEmulators() || isFunctionsOnlyEmulatorMode()) {
+    return `http://${FIREBASE_EMULATOR_CONFIG.host}:${FIREBASE_EMULATOR_CONFIG.functionsPort}/${projectId}/${region}`;
   }
 
-  return `http://${FIREBASE_EMULATOR_CONFIG.host}:${FIREBASE_EMULATOR_CONFIG.functionsPort}/${projectId}/${region}`;
+  return `https://${region}-${projectId}.cloudfunctions.net`;
 };
