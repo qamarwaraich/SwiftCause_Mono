@@ -1,6 +1,7 @@
 const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 const cors = require('../middleware/cors');
+const { assertOrgActive } = require('../middleware/orgGating');
 
 /**
  * Authenticate kiosk and generate custom token
@@ -52,7 +53,7 @@ const kioskLogin = (req, res) => {
       // Generate custom token with kiosk UID format
       const uid = `kiosk:${kioskId}`;
 
-      // Fetch organization currency if available
+      // Fetch organization — assert active and read currency in one doc fetch
       let organizationCurrency = 'GBP';
       if (kioskData.organizationId) {
         const orgDoc = await admin
@@ -60,6 +61,7 @@ const kioskLogin = (req, res) => {
           .collection('organizations')
           .doc(kioskData.organizationId)
           .get();
+        await assertOrgActive(kioskData.organizationId, orgDoc);
         if (orgDoc.exists) {
           organizationCurrency = orgDoc.data().currency || 'GBP';
         }
@@ -107,7 +109,8 @@ const kioskLogin = (req, res) => {
       });
     } catch (error) {
       console.error('Error in kioskLogin:', error);
-      return res.status(500).send({
+      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      return res.status(statusCode).send({
         error: error.message || 'Failed to authenticate kiosk',
       });
     }

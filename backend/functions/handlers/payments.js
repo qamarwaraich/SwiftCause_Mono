@@ -1,6 +1,7 @@
 const admin = require('firebase-admin');
 const { stripe, ensureStripeInitialized } = require('../services/stripe');
 const { verifyAuth } = require('../middleware/auth');
+const { assertOrgActive } = require('../middleware/orgGating');
 const cors = require('../middleware/cors');
 const { resolveLocationIdFromKiosk, resolveLocationForDonation } = require('../shared/location');
 const { createSubscriptionDoc } = require('../entities/subscription');
@@ -212,6 +213,7 @@ const createKioskPaymentIntent = (req, res) => {
       if (!orgSnap.exists) {
         return res.status(404).send({ error: 'Org not found' });
       }
+      await assertOrgActive(orgId, orgSnap);
 
       const stripeAccountId = orgSnap.data().stripe?.accountId;
       if (!stripeAccountId) {
@@ -524,7 +526,8 @@ const createKioskPaymentIntent = (req, res) => {
       return res.status(200).send({ clientSecret });
     } catch (error) {
       console.error('Error creating kiosk payment intent:', error);
-      res.status(500).send({ error: error.message });
+      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      res.status(statusCode).send({ error: error.message });
     }
   });
 };
@@ -583,6 +586,18 @@ const createPaymentIntent = async (req, res) => {
 
     const { campaignId, donorId, donorName, isGiftAid } = safeMetadata;
 
+    if (campaignId) {
+      const campaignSnap = await admin
+        .firestore()
+        .collection('campaigns')
+        .doc(String(campaignId).trim())
+        .get();
+      if (campaignSnap.exists) {
+        const orgId = campaignSnap.data().organizationId;
+        if (orgId) await assertOrgActive(orgId);
+      }
+    }
+
     const paymentIntent = await stripeClient.paymentIntents.create({
       amount,
       currency,
@@ -611,7 +626,8 @@ const createPaymentIntent = async (req, res) => {
     }
   } catch (err) {
     console.error('Error creating payment intent:', err);
-    return res.status(500).send({ error: err.message });
+    const statusCode = Number.isInteger(err.code) ? err.code : 500;
+    return res.status(statusCode).send({ error: err.message });
   }
 };
 

@@ -2,6 +2,7 @@ const admin = require('firebase-admin');
 const crypto = require('crypto');
 const cors = require('../middleware/cors');
 const { verifyAuth } = require('../middleware/auth');
+const { assertOrgActive } = require('../middleware/orgGating');
 const {
   GIFT_AID_OPERATIONAL_STATUS,
   GIFT_AID_HMRC_CLAIM_STATUS,
@@ -446,6 +447,7 @@ const exportGiftAidDeclarations = (req, res) => {
       const organizationId =
         typeof req.body?.organizationId === 'string' ? req.body.organizationId.trim() : '';
       const callerData = await ensureGiftAidExportAccess(auth, organizationId);
+      await assertOrgActive(organizationId);
       const declarations = await fetchCapturedDeclarations(organizationId);
 
       if (declarations.length === 0) {
@@ -678,6 +680,7 @@ const exportGasdsCsv = (req, res) => {
       const organizationId =
         typeof req.body?.organizationId === 'string' ? req.body.organizationId.trim() : '';
       await ensureGiftAidExportAccess(auth, organizationId);
+      await assertOrgActive(organizationId);
 
       const taxYear = typeof req.body?.taxYear === 'string' ? req.body.taxYear.trim() : '';
       const resolvedTaxYear = resolveUkTaxYearRange(taxYear);
