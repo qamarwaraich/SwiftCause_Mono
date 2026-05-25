@@ -101,6 +101,11 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/locations/$(locationId)) &&
              get(/databases/$(database)/documents/locations/$(locationId)).data.orgId == orgId;
     }
+
+    // Helper to check that an organisation is in the active state
+    function isOrgActive(orgId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId)).data.approval_status == 'active';
+    }
     
     // ============================================
     // USERS COLLECTION
@@ -125,9 +130,11 @@ service cloud.firestore {
     match /campaigns/{campaignId} {
       // Anyone can read campaigns
       allow read: if true;
-      
-      // Only admins can create/update/delete campaigns
-      allow create, update, delete: if isAdmin();
+
+      // Only admins of an active org can create/update campaigns
+      allow create: if isAdmin() && isOrgActive(request.resource.data.organizationId);
+      allow update: if isAdmin() && isOrgActive(resource.data.organizationId);
+      allow delete: if isAdmin();
     }
     
     // ============================================
