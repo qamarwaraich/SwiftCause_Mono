@@ -475,6 +475,7 @@ exports.validateMagicLinkToken = functions.https.onRequest(async (req, res) => {
           currency: tokenData.currency,
           purpose: tokenData.purpose,
           expiresAt: tokenData.expiresAt?.toDate().toISOString(),
+          donorEmail: tokenData.donorEmail || null,
         },
       };
     });

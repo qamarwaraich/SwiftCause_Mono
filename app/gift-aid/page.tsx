@@ -17,6 +17,7 @@ interface TokenData {
   currency?: string;
   expiresAt?: string;
   error?: string;
+  donorEmail?: string | null;
 }
 
 interface Campaign {
@@ -167,7 +168,7 @@ function GiftAidFormContent() {
               addressLine2: details.addressLine2,
               town: details.town,
               postcode: details.postcode,
-              donorEmail: undefined,
+              donorEmail: tokenData?.donorEmail || null,
               consents: {
                 giftAidConsent: details.giftAidConsent,
                 ukTaxpayerConfirmation: details.ukTaxpayerConfirmation,
@@ -210,6 +211,7 @@ function GiftAidFormContent() {
             donorName: `${details.firstName} ${details.surname}`,
             declarationId: data.declarationId,
             transactionId: tokenData?.donationId || '',
+            donorEmail: tokenData?.donorEmail || null,
           }),
         );
       } catch {

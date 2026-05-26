@@ -255,7 +255,6 @@ const createKioskPaymentIntent = (req, res) => {
           metadata: normalizeStripeMetadata({
             ...canonicalMetadata,
             platform: 'kiosk',
-            frequency: 'once',
           }),
         });
         clientSecret = paymentIntent.client_secret;

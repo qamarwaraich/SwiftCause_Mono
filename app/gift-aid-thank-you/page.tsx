@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { CheckCircle, Heart, Leaf, Mail, Send } from 'lucide-react';
 import { createThankYouMail } from '@/shared/api';
 
+const RECEIPT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
 interface ThankYouData {
   campaignTitle: string;
   donationAmount: number;
@@ -12,6 +14,7 @@ interface ThankYouData {
   donorName: string;
   declarationId: string;
   transactionId?: string;
+  donorEmail?: string | null;
 }
 
 // ─── Shared spinner ───────────────────────────────────────────────────────────
@@ -58,11 +61,32 @@ export default function GiftAidThankYouPage() {
     if (stored) {
       const parsed = JSON.parse(stored) as ThankYouData;
       setData(parsed);
-      sessionStorage.removeItem('giftAidThankYou');
-    }
-    const storedEmail = sessionStorage.getItem('donorEmail');
-    if (storedEmail) {
-      setEmail(storedEmail);
+
+      // Guard against duplicate sends. Uses a single JSON map with 90-day TTL so
+      // stale entries are pruned on each read and don't accumulate on long-running kiosks.
+      const sentMap: Record<string, number> = JSON.parse(
+        localStorage.getItem('receipt_sent') || '{}',
+      );
+      const now = Date.now();
+      Object.keys(sentMap).forEach((k) => {
+        if (now - sentMap[k] > RECEIPT_TTL_MS) delete sentMap[k];
+      });
+      localStorage.setItem('receipt_sent', JSON.stringify(sentMap));
+      const alreadySent = Boolean(sentMap[parsed.declarationId]);
+      if (alreadySent) {
+        if (parsed.donorEmail) setEmail(parsed.donorEmail);
+        setEmailSent(true);
+      } else if (parsed.donorEmail) {
+        setEmail(parsed.donorEmail);
+        setShowEmailForm(true);
+      } else {
+        // Fall back to the generic donorEmail key set by the campaign page on the kiosk device
+        const storedEmail = sessionStorage.getItem('donorEmail');
+        if (storedEmail) {
+          setEmail(storedEmail);
+          setShowEmailForm(true);
+        }
+      }
     }
     setLoading(false);
   }, []);
@@ -96,8 +120,20 @@ export default function GiftAidThankYouPage() {
 
     try {
       await createThankYouMail(normalizedEmail, data?.campaignTitle, transactionId);
+      if (data?.declarationId) {
+        const sentMap: Record<string, number> = JSON.parse(
+          localStorage.getItem('receipt_sent') || '{}',
+        );
+        const now = Date.now();
+        Object.keys(sentMap).forEach((k) => {
+          if (now - sentMap[k] > RECEIPT_TTL_MS) delete sentMap[k];
+        });
+        sentMap[data.declarationId] = now;
+        localStorage.setItem('receipt_sent', JSON.stringify(sentMap));
+      }
       setEmailSent(true);
       setShowEmailForm(false);
+      sessionStorage.removeItem('giftAidThankYou');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       setEmailError(
