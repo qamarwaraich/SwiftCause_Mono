@@ -526,7 +526,12 @@ const createKioskPaymentIntent = (req, res) => {
       return res.status(200).send({ clientSecret });
     } catch (error) {
       console.error('Error creating kiosk payment intent:', error);
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       res.status(statusCode).send({ error: error.message });
     }
   });
@@ -592,10 +597,14 @@ const createPaymentIntent = async (req, res) => {
         .collection('campaigns')
         .doc(String(campaignId).trim())
         .get();
-      if (campaignSnap.exists) {
-        const orgId = campaignSnap.data().organizationId;
-        if (orgId) await assertOrgActive(orgId);
+      if (!campaignSnap.exists) {
+        return res.status(400).send({ error: 'Campaign not found' });
       }
+      const orgId = campaignSnap.data().organizationId;
+      if (!orgId) {
+        return res.status(400).send({ error: 'Campaign has no associated organisation' });
+      }
+      await assertOrgActive(orgId);
     }
 
     const paymentIntent = await stripeClient.paymentIntents.create({
@@ -626,7 +635,12 @@ const createPaymentIntent = async (req, res) => {
     }
   } catch (err) {
     console.error('Error creating payment intent:', err);
-    const statusCode = Number.isInteger(err.code) ? err.code : 500;
+    const statusCode =
+      err.httpStatus >= 400 && err.httpStatus < 600
+        ? err.httpStatus
+        : err.code >= 400 && err.code < 600
+          ? err.code
+          : 500;
     return res.status(statusCode).send({ error: err.message });
   }
 };

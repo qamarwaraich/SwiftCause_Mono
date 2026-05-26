@@ -104,7 +104,8 @@ service cloud.firestore {
 
     // Helper to check that an organisation is in the active state
     function isOrgActive(orgId) {
-      return get(/databases/$(database)/documents/organizations/$(orgId)).data.approval_status == 'active';
+      return exists(/databases/$(database)/documents/organizations/$(orgId)) &&
+             get(/databases/$(database)/documents/organizations/$(orgId)).data.approval_status == 'active';
     }
     
     // ============================================
@@ -133,7 +134,7 @@ service cloud.firestore {
 
       // Only admins of an active org can create/update campaigns
       allow create: if isAdmin() && isOrgActive(request.resource.data.organizationId);
-      allow update: if isAdmin() && isOrgActive(resource.data.organizationId);
+      allow update: if isAdmin() && isOrgActive(resource.data.organizationId) && isOrgActive(request.resource.data.organizationId);
       allow delete: if isAdmin();
     }
     

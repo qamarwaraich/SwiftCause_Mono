@@ -590,7 +590,12 @@ const exportGiftAidDeclarations = (req, res) => {
         }
       }
 
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       return res.status(statusCode).send({
         error: error.message || 'Failed to export Gift Aid declarations',
       });
@@ -660,7 +665,12 @@ const downloadGiftAidExportBatchFile = (req, res) => {
     } catch (error) {
       console.error('Error downloading Gift Aid export batch file:', error);
 
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       return res.status(statusCode).send({
         error: error.message || 'Failed to download Gift Aid export batch file',
       });
@@ -892,7 +902,12 @@ const exportGasdsCsv = (req, res) => {
           console.error('Failed to update GASDS export batch status:', batchError);
         }
       }
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       return res.status(statusCode).send({
         error: error.message || 'Failed to export GASDS csv',
       });
@@ -948,7 +963,12 @@ const downloadGasdsExportBatchFile = (req, res) => {
       return res.status(200).send(buffer);
     } catch (error) {
       console.error('Error downloading GASDS export batch file:', error);
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       return res.status(statusCode).send({
         error: error.message || 'Failed to download GASDS export batch file',
       });

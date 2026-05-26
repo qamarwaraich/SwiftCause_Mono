@@ -62,9 +62,7 @@ const kioskLogin = (req, res) => {
           .doc(kioskData.organizationId)
           .get();
         await assertOrgActive(kioskData.organizationId, orgDoc);
-        if (orgDoc.exists) {
-          organizationCurrency = orgDoc.data().currency || 'GBP';
-        }
+        organizationCurrency = orgDoc.data().currency || 'GBP';
       }
 
       // Set custom claims with all necessary kiosk data
@@ -109,7 +107,12 @@ const kioskLogin = (req, res) => {
       });
     } catch (error) {
       console.error('Error in kioskLogin:', error);
-      const statusCode = Number.isInteger(error.code) ? error.code : 500;
+      const statusCode =
+        error.httpStatus >= 400 && error.httpStatus < 600
+          ? error.httpStatus
+          : error.code >= 400 && error.code < 600
+            ? error.code
+            : 500;
       return res.status(statusCode).send({
         error: error.message || 'Failed to authenticate kiosk',
       });
