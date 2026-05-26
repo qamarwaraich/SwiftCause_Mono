@@ -299,6 +299,16 @@ describe('handlePaymentCompletedStripeWebhook', () => {
   });
 
   it('still defers a genuinely recurring payment when metadata.frequency is "monthly"', async () => {
+    // Explicit mock setup so this test is independent of sibling tests' mockReturnValue state
+    const stripe = require('../services/stripe');
+    stripe.ensureStripeInitialized.mockReturnValue({
+      invoices: {
+        list: jest.fn().mockResolvedValue({ data: [] }),
+        retrieve: jest.fn(),
+      },
+      subscriptions: { retrieve: jest.fn() },
+    });
+
     const event = makePaymentEvent({
       eventId: 'evt_kiosk_monthly',
       paymentIntentId: 'pi_kiosk_monthly',

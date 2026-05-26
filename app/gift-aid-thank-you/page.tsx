@@ -59,7 +59,14 @@ export default function GiftAidThankYouPage() {
     if (stored) {
       const parsed = JSON.parse(stored) as ThankYouData;
       setData(parsed);
-      if (parsed.donorEmail) {
+
+      // Guard against duplicate sends: if a previous session already sent the receipt
+      // for this declaration, show the sent state immediately without opening the form.
+      const alreadySent = localStorage.getItem(`receipt_sent_${parsed.declarationId}`);
+      if (alreadySent) {
+        if (parsed.donorEmail) setEmail(parsed.donorEmail);
+        setEmailSent(true);
+      } else if (parsed.donorEmail) {
         setEmail(parsed.donorEmail);
         setShowEmailForm(true);
       } else {
@@ -103,6 +110,9 @@ export default function GiftAidThankYouPage() {
 
     try {
       await createThankYouMail(normalizedEmail, data?.campaignTitle, transactionId);
+      if (data?.declarationId) {
+        localStorage.setItem(`receipt_sent_${data.declarationId}`, '1');
+      }
       setEmailSent(true);
       setShowEmailForm(false);
       sessionStorage.removeItem('giftAidThankYou');
