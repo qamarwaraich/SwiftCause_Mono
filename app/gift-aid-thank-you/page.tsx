@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { CheckCircle, Heart, Leaf, Mail, Send } from 'lucide-react';
 import { createThankYouMail } from '@/shared/api';
 
+const RECEIPT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
 interface ThankYouData {
   campaignTitle: string;
   donationAmount: number;
@@ -60,9 +62,17 @@ export default function GiftAidThankYouPage() {
       const parsed = JSON.parse(stored) as ThankYouData;
       setData(parsed);
 
-      // Guard against duplicate sends: if a previous session already sent the receipt
-      // for this declaration, show the sent state immediately without opening the form.
-      const alreadySent = localStorage.getItem(`receipt_sent_${parsed.declarationId}`);
+      // Guard against duplicate sends. Uses a single JSON map with 90-day TTL so
+      // stale entries are pruned on each read and don't accumulate on long-running kiosks.
+      const sentMap: Record<string, number> = JSON.parse(
+        localStorage.getItem('receipt_sent') || '{}',
+      );
+      const now = Date.now();
+      Object.keys(sentMap).forEach((k) => {
+        if (now - sentMap[k] > RECEIPT_TTL_MS) delete sentMap[k];
+      });
+      localStorage.setItem('receipt_sent', JSON.stringify(sentMap));
+      const alreadySent = Boolean(sentMap[parsed.declarationId]);
       if (alreadySent) {
         if (parsed.donorEmail) setEmail(parsed.donorEmail);
         setEmailSent(true);
@@ -111,7 +121,15 @@ export default function GiftAidThankYouPage() {
     try {
       await createThankYouMail(normalizedEmail, data?.campaignTitle, transactionId);
       if (data?.declarationId) {
-        localStorage.setItem(`receipt_sent_${data.declarationId}`, '1');
+        const sentMap: Record<string, number> = JSON.parse(
+          localStorage.getItem('receipt_sent') || '{}',
+        );
+        const now = Date.now();
+        Object.keys(sentMap).forEach((k) => {
+          if (now - sentMap[k] > RECEIPT_TTL_MS) delete sentMap[k];
+        });
+        sentMap[data.declarationId] = now;
+        localStorage.setItem('receipt_sent', JSON.stringify(sentMap));
       }
       setEmailSent(true);
       setShowEmailForm(false);
