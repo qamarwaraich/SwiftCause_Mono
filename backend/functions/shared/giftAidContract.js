@@ -2,7 +2,7 @@ const GIFT_AID_CANONICAL_FLOW = 'declaration-first';
 
 const buildGiftAidDeclarationText = (charityName) => {
   const resolvedName = (typeof charityName === 'string' && charityName.trim()) || 'This Charity';
-  return `${resolvedName}: I want to Gift Aid my donation and any donations I make in the future or have made in the past four years to ${resolvedName}. I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year, it is my responsibility to pay any difference.`;
+  return `I want to Gift Aid my donation and any donations I make in the future or have made in the past four years to ${resolvedName}. I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year, it is my responsibility to pay any difference.`;
 };
 const GIFT_AID_DECLARATION_TEXT_VERSION = 'hmrc-ch3-2026-03';
 const GIFT_AID_RETENTION_YEARS = 6;
