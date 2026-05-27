@@ -11,6 +11,7 @@ const {
   buildInternalGiftAidCsv,
   validateGiftAidDeclarationsForHmrcSchedule,
 } = require('../services/giftAidExport');
+const { buildUkTaxYearLabel, resolveUkTaxYearRange } = require('../shared/ukTaxYear');
 
 const DOWNLOAD_URL_TTL_MS = 1000 * 60 * 60;
 const WRITE_BATCH_SIZE = 400;
@@ -247,30 +248,6 @@ const toDate = (value) => {
   }
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
-};
-
-const buildUkTaxYearLabel = (date) => {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth() + 1;
-  const day = date.getUTCDate();
-  const startYear = month > 4 || (month === 4 && day >= 6) ? year : year - 1;
-  return `${startYear}-${startYear + 1}`;
-};
-
-const resolveUkTaxYearRange = (taxYear) => {
-  const value = typeof taxYear === 'string' ? taxYear.trim() : '';
-  const match = /^(\d{4})-(\d{4})$/.exec(value);
-  if (!match) return null;
-  const startYear = Number(match[1]);
-  const endYear = Number(match[2]);
-  if (!Number.isInteger(startYear) || !Number.isInteger(endYear) || endYear !== startYear + 1) {
-    return null;
-  }
-
-  const start = new Date(Date.UTC(startYear, 3, 6, 0, 0, 0, 0));
-  const end = new Date(Date.UTC(endYear, 3, 5, 23, 59, 59, 999));
-  return { start, end, label: value };
 };
 
 const resolveDonationDate = (donation) => {

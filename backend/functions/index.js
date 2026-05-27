@@ -16,6 +16,8 @@ const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
 const stripeWebhookSecretAccount = defineSecret('STRIPE_WEBHOOK_SECRET_ACCOUNT');
 const stripeWebhookSecretPayment = defineSecret('STRIPE_WEBHOOK_SECRET_PAYMENT');
 
+const { getTaxYearLabel } = require('./shared/ukTaxYear');
+
 // Import handlers
 const { createUser, updateUser, deleteUser } = require('./handlers/users');
 const { sendDonationThankYouEmail, sendContactConfirmationEmail } = require('./handlers/email');
@@ -648,20 +650,6 @@ const PROCESSING_TIMEOUT_MS = 2 * 60 * 1000; // 2 minutes
 // Shared helper for UK tax year calculation
 // Note: Uses April 1 cutoff as a simplification (actual UK tax year starts April 6)
 // This matches the existing implementation in webhooks.js and subscriptions.js
-// TODO: Consider implementing proper April 6 boundary check across all handlers
-const getTaxYear = (dateValue) => {
-  // Handle Firestore Timestamp objects (duck-type on .toDate())
-  const resolved =
-    typeof dateValue === 'object' && typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
-  if (Number.isNaN(resolved.getTime())) return 'unknown';
-  const year = resolved.getUTCFullYear();
-  const month = resolved.getUTCMonth();
-  const startYear = month >= 3 ? year : year - 1;
-  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
-  return `${startYear}-${endYearShort}`;
-};
 
 // HMRC-compliant Gift Aid declaration text
 const GIFT_AID_DECLARATION_TEXT =
@@ -945,7 +933,7 @@ exports.completeGiftAidFlow = functions.https.onRequest(async (req, res) => {
           'Donation',
         organizationId: tokenData.charityId || donationData.organizationId || null,
         donationDate: donationData.createdAt || timestamp,
-        taxYear: getTaxYear(donationData.createdAt || timestamp),
+        taxYear: getTaxYearLabel(donationData.createdAt || timestamp),
         giftAidStatus: GIFT_AID_DECLARATION_STATUS.ACTIVE,
         hmrcClaimStatus: GIFT_AID_HMRC_CLAIM_STATUS.PENDING,
         operationalStatus: GIFT_AID_OPERATIONAL_STATUS.CAPTURED,

@@ -3,6 +3,7 @@ const { ensureStripeInitialized } = require('../services/stripe');
 const cors = require('../middleware/cors');
 const { createSubscriptionDoc } = require('../entities/subscription');
 const { resolveLocationForDonation, resolveLocationIdFromKiosk } = require('../shared/location');
+const { getTaxYearLabel } = require('../shared/ukTaxYear');
 const DEFAULT_GIFT_AID_DECLARATION_TEXT =
   'I want to Gift Aid my donation and any donations I make in the future or have made in the past four years to this charity. I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year it is my responsibility to pay any difference.';
 
@@ -29,20 +30,6 @@ const normalizeStripeMetadata = (metadata = {}) =>
         return [key, JSON.stringify(value)];
       }),
   );
-
-const getTaxYear = (dateValue) => {
-  // Handle Firestore Timestamp objects (duck-type on .toDate())
-  const resolved =
-    typeof dateValue === 'object' && typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
-  if (Number.isNaN(resolved.getTime())) return null;
-  const year = resolved.getUTCFullYear();
-  const month = resolved.getUTCMonth();
-  const startYear = month >= 3 ? year : year - 1;
-  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
-  return `${startYear}-${endYearShort}`;
-};
 
 const writeGiftAidReconciliationIssue = async ({
   paymentIntentId,
@@ -229,7 +216,7 @@ const createGiftAidDeclarationFromMetadata = async ({
     campaignTitle: campaignTitle || 'Recurring Donation',
     organizationId: organizationId || null,
     donationDate: donationDateTimestamp,
-    taxYear: toStringOrNull(metadata.giftAidTaxYear) || getTaxYear(donationDateIso) || 'unknown',
+    taxYear: toStringOrNull(metadata.giftAidTaxYear) || getTaxYearLabel(donationDateIso),
     giftAidStatus: 'pending',
     hmrcClaimStatus: 'pending',
     operationalStatus: 'captured',

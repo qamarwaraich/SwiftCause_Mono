@@ -16,6 +16,7 @@ const {
   GIFT_AID_HMRC_CLAIM_STATUS,
   GIFT_AID_OPERATIONAL_STATUS,
 } = require('../shared/giftAidContract');
+const { getTaxYearLabel } = require('../shared/ukTaxYear');
 
 // Explicit allowlists per webhook endpoint.
 // Claim is only acquired for owned event types; all others return 200 without claim.
@@ -79,21 +80,6 @@ const getDonationDateFromPaymentIntent = (paymentIntent, metadata) => {
     return new Date(paymentIntent.created * 1000).toISOString();
   }
   return new Date().toISOString();
-};
-
-const getTaxYear = (dateValue) => {
-  // Handle Firestore Timestamp objects (duck-type on .toDate())
-  const resolved =
-    typeof dateValue === 'object' && typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
-  if (Number.isNaN(resolved.getTime())) return null;
-
-  const year = resolved.getUTCFullYear();
-  const month = resolved.getUTCMonth();
-  const startYear = month >= 3 ? year : year - 1;
-  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
-  return `${startYear}-${endYearShort}`;
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -331,7 +317,7 @@ const createGiftAidDeclarationIfNeeded = async ({
     campaignTitle: campaignTitleSnapshot || 'Deleted Campaign',
     organizationId: resolvedOrganizationId,
     donationDate: admin.firestore.Timestamp.fromDate(new Date(donationDate)),
-    taxYear: toStringOrNull(metadata.giftAidTaxYear) || getTaxYear(donationDate) || 'unknown',
+    taxYear: toStringOrNull(metadata.giftAidTaxYear) || getTaxYearLabel(donationDate),
     giftAidStatus: GIFT_AID_DECLARATION_STATUS.PENDING,
     hmrcClaimStatus: GIFT_AID_HMRC_CLAIM_STATUS.PENDING,
     operationalStatus: GIFT_AID_OPERATIONAL_STATUS.CAPTURED,
