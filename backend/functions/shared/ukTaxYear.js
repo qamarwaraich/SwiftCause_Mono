@@ -6,7 +6,8 @@ const buildUkTaxYearLabel = (date) => {
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth(); // 0-indexed: 3 = April
   const day = date.getUTCDate();
-  const startYear = month > 3 || (month === 3 && day >= 6) ? year : year - 1;
+  const isAfterTaxStart = month > 3 || (month === 3 && day >= 6);
+  const startYear = isAfterTaxStart ? year : year - 1;
   return `${startYear}-${startYear + 1}`;
 };
 
@@ -21,7 +22,7 @@ const resolveUkTaxYearRange = (taxYear) => {
   }
   const start = new Date(Date.UTC(startYear, 3, 6, 0, 0, 0, 0));
   const end = new Date(Date.UTC(endYear, 3, 5, 23, 59, 59, 999));
-  return { start, end, label: value };
+  return Object.freeze({ start, end, label: value });
 };
 
 // Accepts a Date, Firestore Timestamp, ISO string, or epoch number.
@@ -29,9 +30,8 @@ const resolveUkTaxYearRange = (taxYear) => {
 const getTaxYearLabel = (dateValue) => {
   if (dateValue === null || dateValue === undefined) return 'unknown';
   const resolved =
-    typeof dateValue === 'object' && typeof dateValue.toDate === 'function'
-      ? dateValue.toDate()
-      : new Date(dateValue);
+    dateValue && typeof dateValue.toDate === 'function' ? dateValue.toDate() : new Date(dateValue);
+  if (!(resolved instanceof Date) || Number.isNaN(resolved.getTime())) return 'unknown';
   return buildUkTaxYearLabel(resolved) ?? 'unknown';
 };
 
