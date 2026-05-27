@@ -9,6 +9,7 @@ interface GiftAidDetailsPanelProps {
   amount: number;
   currency: string;
   campaignTitle: string;
+  organizationName: string;
   organizationId: string;
   initialFullName?: string;
   initialDonorEmail?: string;
@@ -52,6 +53,7 @@ export const GiftAidDetailsPanel: React.FC<GiftAidDetailsPanelProps> = ({
   amount,
   currency,
   campaignTitle,
+  organizationName,
   organizationId,
   initialFullName = '',
   initialDonorEmail = '',
@@ -140,7 +142,7 @@ export const GiftAidDetailsPanel: React.FC<GiftAidDetailsPanelProps> = ({
 
   const giftAidAmount = amount * 0.25;
   const totalWithGiftAid = amount + giftAidAmount;
-  const declarationText = getHmrcDeclarationText(campaignTitle);
+  const declarationText = getHmrcDeclarationText(organizationName);
 
   const loadReusableGiftAidProfile = useCallback(
     async (emailInput: string) => {
@@ -510,9 +512,9 @@ export const GiftAidDetailsPanel: React.FC<GiftAidDetailsPanelProps> = ({
               <div className="ml-9 mt-2">
                 <p className="text-sm text-gray-600 leading-relaxed">
                   I want to Gift Aid my donation and any donations I make in the future or have made
-                  in the past 4 years to {campaignTitle.replace(/^Campaign Title:\s*/i, '')}. I am a
-                  UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax
-                  than the amount of Gift Aid claimed on all my donations in that tax year, it is my
+                  in the past 4 years to {organizationName || 'This Charity'}. I am a UK taxpayer
+                  and understand that if I pay less Income Tax and/or Capital Gains Tax than the
+                  amount of Gift Aid claimed on all my donations in that tax year, it is my
                   responsibility to pay any difference.
                 </p>
               </div>

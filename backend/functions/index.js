@@ -93,6 +93,7 @@ const {
   GIFT_AID_DECLARATION_STATUS,
   GIFT_AID_HMRC_CLAIM_STATUS,
   GIFT_AID_OPERATIONAL_STATUS,
+  buildGiftAidDeclarationText,
 } = require('./shared/giftAidContract');
 
 // CORS Configuration - restrict to your domains
@@ -663,10 +664,6 @@ const getTaxYear = (dateValue) => {
   return `${startYear}-${endYearShort}`;
 };
 
-// HMRC-compliant Gift Aid declaration text
-const GIFT_AID_DECLARATION_TEXT =
-  'I want to Gift Aid my donation and any donations I make in the future or have made in the past four years to this charity. I am a UK taxpayer and understand that if I pay less Income Tax and/or Capital Gains Tax than the amount of Gift Aid claimed on all my donations in that tax year it is my responsibility to pay any difference.';
-
 /**
  * Complete Gift Aid Flow - Atomic & Idempotent
  *
@@ -842,6 +839,17 @@ exports.completeGiftAidFlow = functions.https.onRequest(async (req, res) => {
       const donationData = donationSnap.data();
 
       // ----------------------------------------
+      // STEP 2b: FETCH ORGANISATION NAME
+      // ----------------------------------------
+
+      const orgId = tokenData.charityId || donationData.organizationId;
+      let charityName = '';
+      if (orgId) {
+        const orgSnap = await transaction.get(db.collection('organizations').doc(orgId));
+        charityName = orgSnap.data()?.name ?? '';
+      }
+
+      // ----------------------------------------
       // STEP 3: CHECK PROCESSING LOCK (with timeout)
       // ----------------------------------------
 
@@ -929,7 +937,7 @@ exports.completeGiftAidFlow = functions.https.onRequest(async (req, res) => {
         donorPostcode: formData.postcode.trim(),
         donorEmail: donorEmail,
         donorEmailNormalized: donorEmailNormalized,
-        declarationText: GIFT_AID_DECLARATION_TEXT,
+        declarationText: buildGiftAidDeclarationText(charityName),
         declarationTextVersion: GIFT_AID_DECLARATION_TEXT_VERSION,
         declarationDate: timestamp,
         giftAidConsent: consents.giftAidConsent,

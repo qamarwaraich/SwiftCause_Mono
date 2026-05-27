@@ -36,6 +36,7 @@ function GiftAidFormContent() {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [campaignTitle, setCampaignTitle] = useState<string>('Your Donation');
+  const [organizationName, setOrganizationName] = useState<string>('');
 
   // Validate token on mount. Token state must always come from the backend so
   // consumed/blocked changes from another tab/session/device are respected.
@@ -86,13 +87,19 @@ function GiftAidFormContent() {
 
       setTokenData(data);
 
-      // Fetch campaign title if we have campaignId but no campaignTitle
+      const fetches: Promise<void>[] = [];
+
       if (data.campaignId && !data.campaignTitle) {
-        await fetchCampaignTitle(data.campaignId);
+        fetches.push(fetchCampaignTitle(data.campaignId));
       } else if (data.campaignTitle) {
         setCampaignTitle(data.campaignTitle);
       }
 
+      if (data.charityId) {
+        fetches.push(fetchOrganizationName(data.charityId));
+      }
+
+      await Promise.all(fetches);
       setValidating(false);
     } catch (error) {
       console.error('Token validation error:', error);
@@ -128,6 +135,30 @@ function GiftAidFormContent() {
     } catch (error) {
       console.error('Error fetching campaign title:', error);
       // Keep default 'Your Donation' if fetch fails
+    }
+  };
+
+  const fetchOrganizationName = async (charityId: string) => {
+    try {
+      const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+      const { initializeApp, getApps } = await import('firebase/app');
+
+      if (getApps().length === 0) {
+        initializeApp({
+          apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+          authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+          projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+        });
+      }
+
+      const db = getFirestore();
+      const orgSnap = await getDoc(doc(db, 'organizations', charityId));
+      if (orgSnap.exists()) {
+        const name = (orgSnap.data() as { name?: string }).name ?? '';
+        setOrganizationName(name);
+      }
+    } catch (error) {
+      console.error('Error fetching organisation name:', error);
     }
   };
 
@@ -276,6 +307,7 @@ function GiftAidFormContent() {
           amount={amount}
           currency={tokenData.currency || 'GBP'}
           campaignTitle={campaignTitle}
+          organizationName={organizationName}
           organizationId={tokenData.charityId || ''}
           collectDonorEmail={false}
           enableAutoLookup={false}

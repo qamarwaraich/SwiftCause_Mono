@@ -87,7 +87,7 @@ export const GiftAidPage: React.FC<GiftAidPageProps> = ({
           ukTaxpayerConfirmation: true,
           dataProcessingConsent: true,
           homeAddressConfirmed: true,
-          declarationText: getHmrcDeclarationText(campaign.title),
+          declarationText: getHmrcDeclarationText(campaign.organizationInfo?.name ?? ''),
           declarationTextVersion: HMRC_DECLARATION_TEXT_VERSION,
           declarationDate: nowIso,
           donationAmount: Math.round(currentAmount * 100),
@@ -221,6 +221,7 @@ export const GiftAidPage: React.FC<GiftAidPageProps> = ({
                   amount={finalAmount}
                   currency={currency}
                   campaignTitle={campaign.title}
+                  organizationName={campaign.organizationInfo?.name ?? ''}
                   organizationId={campaign.organizationId || ''}
                   accentColorHex={accentColor}
                   initialFullName={initialDonorName}

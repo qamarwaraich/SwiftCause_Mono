@@ -67,7 +67,7 @@ export function GiftAidDetailsScreen({
 
   const giftAidAmount = amount * 0.25;
   // const totalWithGiftAid = amount + giftAidAmount; // Calculated but not used in this component
-  const declarationText = getHmrcDeclarationText(campaign.title);
+  const declarationText = getHmrcDeclarationText(campaign.organizationInfo?.name ?? '');
 
   if (isInitialLoading) {
     return (
