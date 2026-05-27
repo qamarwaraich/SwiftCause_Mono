@@ -1,3 +1,5 @@
+const { resolveUkTaxYearRange } = require('../shared/ukTaxYear');
+
 const HMRC_SCHEDULE_HEADERS = [
   'Title',
   'First name or initial',
@@ -118,6 +120,7 @@ const buildMissingFieldList = (declaration) => {
   if (!resolveExportDate(declaration)) missing.push('donationDate');
   if (!Number.isFinite(declaration.donationAmount) || declaration.donationAmount <= 0)
     missing.push('donationAmount');
+  if (!resolveUkTaxYearRange(declaration.taxYear)) missing.push('taxYear');
 
   return missing;
 };

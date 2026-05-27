@@ -18,7 +18,7 @@ const createDeclaration = (overrides = {}) => ({
   donationAmount: 1234,
   giftAidAmount: 308,
   donationDate: '2026-04-03T10:20:30.000Z',
-  taxYear: '2025-26',
+  taxYear: '2025-2026',
   campaignTitle: 'Spring Appeal',
   ...overrides,
 });
@@ -49,7 +49,7 @@ describe('giftAidExport formatters', () => {
     expect(csv).toBe(
       [
         'Title,Donor First Name,Donor Surname,House Number,Address Line 1,Address Line 2,Town,Postcode,Donation Amount (Pence),Gift Aid Amount (Pence),Donation Date,Tax Year,Campaign Title,Donation ID',
-        'Ms,Jane,Donor,14,High Street,,Leeds,LS1 1AA,1234,308,2026-04-03,2025-26,Spring Appeal,don_1',
+        'Ms,Jane,Donor,14,High Street,,Leeds,LS1 1AA,1234,308,2026-04-03,2025-2026,Spring Appeal,don_1',
       ].join('\n'),
     );
   });
@@ -93,7 +93,7 @@ describe('giftAidExport formatters', () => {
     expect(csv).toBe(
       [
         'Title,Donor First Name,Donor Surname,House Number,Address Line 1,Address Line 2,Town,Postcode,Donation Amount (Pence),Gift Aid Amount (Pence),Donation Date,Tax Year,Campaign Title,Donation ID',
-        "'=Ms,'+Jane,'-Donor,'@14,' =Main Road,,'\t@Leeds,'=LS1 1AA,1234,308,2026-04-03,2025-26,'@Spring Appeal,'=don_1",
+        "'=Ms,'+Jane,'-Donor,'@14,' =Main Road,,'\t@Leeds,'=LS1 1AA,1234,308,2026-04-03,2025-2026,'@Spring Appeal,'=don_1",
       ].join('\n'),
     );
   });
@@ -126,6 +126,44 @@ describe('giftAidExport formatters', () => {
         donationDate: '',
         declarationDate: '2026-04-04T12:00:00.000Z',
       }),
+    ]);
+
+    expect(errors).toEqual([]);
+  });
+
+  it('blocks declaration with taxYear "unknown"', () => {
+    const errors = validateGiftAidDeclarationsForHmrcSchedule([
+      createDeclaration({ id: 'ga_4', taxYear: 'unknown' }),
+    ]);
+
+    expect(errors).toEqual([
+      { declarationId: 'ga_4', donationId: 'don_1', missingFields: ['taxYear'] },
+    ]);
+  });
+
+  it('blocks declaration with missing taxYear', () => {
+    const errors = validateGiftAidDeclarationsForHmrcSchedule([
+      createDeclaration({ id: 'ga_5', taxYear: null }),
+    ]);
+
+    expect(errors).toEqual([
+      { declarationId: 'ga_5', donationId: 'don_1', missingFields: ['taxYear'] },
+    ]);
+  });
+
+  it('blocks declaration with malformed taxYear', () => {
+    const errors = validateGiftAidDeclarationsForHmrcSchedule([
+      createDeclaration({ id: 'ga_6', taxYear: '2025-26' }),
+    ]);
+
+    expect(errors).toEqual([
+      { declarationId: 'ga_6', donationId: 'don_1', missingFields: ['taxYear'] },
+    ]);
+  });
+
+  it('accepts declaration with valid taxYear', () => {
+    const errors = validateGiftAidDeclarationsForHmrcSchedule([
+      createDeclaration({ id: 'ga_7', taxYear: '2024-2025' }),
     ]);
 
     expect(errors).toEqual([]);
