@@ -36,7 +36,7 @@ jobs:
 
       - name: Deploy functions to swiftcause-app
         working-directory: backend
-        run: npx firebase-tools deploy --only functions --project swiftcause-app --non-interactive --token ${{ secrets.FIREBASE_TOKEN }}
+        run: npx firebase-tools deploy --only functions --project swiftcause-app --force --token ${{ secrets.FIREBASE_TOKEN }}
 
   deploy-prod:
     name: Deploy → swiftcause-prod (Production)
@@ -61,4 +61,4 @@ jobs:
 
       - name: Deploy functions to swiftcause-prod
         working-directory: backend
-        run: npx firebase-tools deploy --only functions --project swiftcause-prod --non-interactive --token ${{ secrets.FIREBASE_TOKEN }}
+        run: npx firebase-tools deploy --only functions --project swiftcause-prod --force --token ${{ secrets.FIREBASE_TOKEN }}
