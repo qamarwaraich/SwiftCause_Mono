@@ -3,6 +3,7 @@ import { Campaign } from '@/shared/types';
 import { GiftAidDetails } from '@/entities/giftAid/model/types';
 import { giftAidApi } from '@/entities/giftAid/api';
 import { HMRC_DECLARATION_TEXT_VERSION, getHmrcDeclarationText } from '@/shared/config/constants';
+import { normalisePostcode } from '@/shared/utils/normalisePostcode';
 import { ArrowLeft } from 'lucide-react';
 import { GiftAidBoostPanel, GiftAidDetailsPanel } from '../components';
 
@@ -81,7 +82,7 @@ export const GiftAidPage: React.FC<GiftAidPageProps> = ({
           addressLine1: existingProfile.addressLine1,
           addressLine2: existingProfile.addressLine2 || undefined,
           town: existingProfile.town,
-          postcode: existingProfile.postcode,
+          postcode: normalisePostcode(existingProfile.postcode || ''),
           donorEmail: normalizedEmail,
           giftAidConsent: true,
           ukTaxpayerConfirmation: true,

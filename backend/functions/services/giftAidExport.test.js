@@ -68,7 +68,7 @@ describe('giftAidExport formatters', () => {
     expect(csv).toBe(
       [
         'Title,First name or initial,Last name,House name or number,Postcode,Aggregated donations,Sponsored event,Donation date,Amount',
-        "'=Admin,' +cmd,'-2+2,'@A1,\"'\t=SUM(1,1)\",,,03/04/26,12.34",
+        "'=Admin,' +cmd,'-2+2,'@A1,\"'=SUM(1 ,1)\",,,03/04/26,12.34",
       ].join('\n'),
     );
   });

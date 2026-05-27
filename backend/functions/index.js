@@ -94,6 +94,7 @@ const {
   GIFT_AID_HMRC_CLAIM_STATUS,
   GIFT_AID_OPERATIONAL_STATUS,
 } = require('./shared/giftAidContract');
+const { normalisePostcode } = require('./shared/normalisePostcode');
 
 // CORS Configuration - restrict to your domains
 // Must match domains used in payments.js to prevent CORS errors
@@ -926,7 +927,7 @@ exports.completeGiftAidFlow = functions.https.onRequest(async (req, res) => {
         donorAddressLine1: formData.addressLine1.trim(),
         donorAddressLine2: formData.addressLine2?.trim() || '',
         donorTown: formData.town.trim(),
-        donorPostcode: formData.postcode.trim(),
+        donorPostcode: normalisePostcode(formData.postcode),
         donorEmail: donorEmail,
         donorEmailNormalized: donorEmailNormalized,
         declarationText: GIFT_AID_DECLARATION_TEXT,

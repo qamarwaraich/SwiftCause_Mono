@@ -1,3 +1,5 @@
+const { normalisePostcode } = require('../shared/normalisePostcode');
+
 const HMRC_SCHEDULE_HEADERS = [
   'Title',
   'First name or initial',
@@ -160,7 +162,7 @@ const buildHmrcScheduleCsv = (declarations) => {
       escapeCsvValue(declaration.donorFirstName || ''),
       escapeCsvValue(declaration.donorSurname || ''),
       escapeCsvValue(declaration.donorHouseNumber || ''),
-      escapeCsvValue(declaration.donorPostcode || ''),
+      escapeCsvValue(normalisePostcode(declaration.donorPostcode || '')),
       escapeCsvValue(''),
       escapeCsvValue(''),
       escapeCsvValue(hmrcDate),
@@ -188,7 +190,7 @@ const buildInternalGiftAidCsv = (declarations) => {
       escapeCsvValue(declaration.donorAddressLine1 || ''),
       escapeCsvValue(declaration.donorAddressLine2 || ''),
       escapeCsvValue(declaration.donorTown || ''),
-      escapeCsvValue(declaration.donorPostcode || ''),
+      escapeCsvValue(normalisePostcode(declaration.donorPostcode || '')),
       escapeCsvValue(declaration.donationAmount),
       escapeCsvValue(declaration.giftAidAmount),
       escapeCsvValue(donationDate),

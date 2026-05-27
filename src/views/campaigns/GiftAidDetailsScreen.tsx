@@ -13,6 +13,7 @@ import {
   HMRC_DECLARATION_TEXT_VERSION,
   getHmrcDeclarationText,
 } from '../../shared/config/constants';
+import { normalisePostcode } from '../../shared/utils/normalisePostcode';
 
 interface GiftAidDetailsScreenProps {
   campaign: Campaign;
@@ -124,7 +125,7 @@ export function GiftAidDetailsScreen({
 
     if (!postcode.trim()) {
       newErrors.postcode = 'Postcode is required';
-    } else if (!/^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$/i.test(postcode.trim())) {
+    } else if (!/^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$/i.test(normalisePostcode(postcode))) {
       newErrors.postcode = 'Please enter a valid UK postcode';
     }
 
@@ -175,7 +176,7 @@ export function GiftAidDetailsScreen({
           addressLine1: addressLine1.trim(),
           addressLine2: addressLine2.trim() || undefined,
           town: town.trim(),
-          postcode: postcode.trim().toUpperCase(),
+          postcode: normalisePostcode(postcode),
           giftAidConsent,
           ukTaxpayerConfirmation,
           dataProcessingConsent,

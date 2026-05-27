@@ -4,6 +4,7 @@ import { formatCurrencyFromMajor } from '@/shared/lib/currencyFormatter';
 import { GiftAidDetails } from '@/entities/giftAid/model/types';
 import { giftAidApi } from '@/entities/giftAid/api';
 import { HMRC_DECLARATION_TEXT_VERSION, getHmrcDeclarationText } from '@/shared/config/constants';
+import { normalisePostcode } from '@/shared/utils/normalisePostcode';
 
 interface GiftAidDetailsPanelProps {
   amount: number;
@@ -197,7 +198,7 @@ export const GiftAidDetailsPanel: React.FC<GiftAidDetailsPanelProps> = ({
     if (!town.trim()) e.town = 'Town/City is required';
     if (!postcode.trim()) {
       e.postcode = 'Postcode is required';
-    } else if (!/^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$/i.test(postcode.trim())) {
+    } else if (!/^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$/i.test(normalisePostcode(postcode))) {
       e.postcode = 'Please enter a valid UK postcode';
     }
     if (!claimGiftAid && !usingSavedConsent) {
@@ -222,7 +223,7 @@ export const GiftAidDetailsPanel: React.FC<GiftAidDetailsPanelProps> = ({
       addressLine1: addressLine1.trim(),
       addressLine2: addressLine2.trim() || undefined,
       town: town.trim(),
-      postcode: postcode.trim().toUpperCase(),
+      postcode: normalisePostcode(postcode),
       donorEmail: donorEmail.trim() || undefined,
       giftAidConsent: true,
       ukTaxpayerConfirmation: true,
